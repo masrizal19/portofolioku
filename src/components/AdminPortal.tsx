@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { CMSData, HeroData, ProfileData, SkillItem, PortfolioItem, HasilKaryaItem, ProsesKerjaItem, KontakData, SosialMediaItem, BackgroundData, AppearanceData, MotionData, Badge } from '../types';
 import DashboardView from './DashboardView';
 import MediaLibraryView from './MediaLibraryView';
 import ImagePicker from './ImagePicker';
 import { getImageUrl } from '../lib/imageUtils';
 import { INITIAL_CMS_DATA } from '../data';
+import { api } from '../services/api';
 import { 
   LayoutDashboard, 
   User, 
@@ -35,7 +36,9 @@ import {
   Info,
   ChevronRight,
   ShieldCheck,
-  AlertCircle
+  AlertCircle,
+  Wifi,
+  WifiOff
 } from 'lucide-react';
 
 interface AdminPortalProps {
@@ -44,9 +47,10 @@ interface AdminPortalProps {
   onPublish: () => void;
   onExit: () => void;
   onPreview: () => void;
+  onLogout?: () => void;
 }
 
-export default function AdminPortal({ data, onSave, onPublish, onExit, onPreview }: AdminPortalProps) {
+export default function AdminPortal({ data, onSave, onPublish, onExit, onPreview, onLogout }: AdminPortalProps) {
   const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -65,6 +69,32 @@ export default function AdminPortal({ data, onSave, onPublish, onExit, onPreview
   const [appearance, setAppearance] = useState<AppearanceData>({ ...data.appearance });
   const [motion, setMotion] = useState<MotionData>({ ...data.motion });
   const [mediaLibrary, setMediaLibrary] = useState(data.mediaLibrary || []);
+
+  // API Health status states
+  const [apiOnline, setApiOnline] = useState<boolean | null>(null);
+  const [dbOnline, setDbOnline] = useState<boolean | null>(null);
+  const [checkingApi, setCheckingApi] = useState(false);
+  const [isSavingModule, setIsSavingModule] = useState<string | null>(null);
+
+  const checkApiStatus = async () => {
+    setCheckingApi(true);
+    try {
+      const res = await api.checkHealth();
+      setApiOnline(res.success);
+      setDbOnline(res.database);
+    } catch {
+      setApiOnline(false);
+      setDbOnline(false);
+    } finally {
+      setCheckingApi(false);
+    }
+  };
+
+  useEffect(() => {
+    checkApiStatus();
+    const interval = setInterval(checkApiStatus, 30000); // Check every 30 seconds
+    return () => clearInterval(interval);
+  }, []);
 
   // Modal Editing States
   const [editingSkill, setEditingSkill] = useState<SkillItem | null>(null);
@@ -125,10 +155,36 @@ export default function AdminPortal({ data, onSave, onPublish, onExit, onPreview
 
   const handleResetToDefault = () => {
     if (window.confirm('Apakah Anda yakin ingin mengembalikan seluruh visual token (Warna, Border-radius, Spacing) ke nilai default desain asli?')) {
-      setAppearance({ ...INITIAL_CMS_DATA.appearance });
-      setBackground({ ...INITIAL_CMS_DATA.background });
-      setMotion({ ...INITIAL_CMS_DATA.motion });
+      const defaultApp = { ...INITIAL_CMS_DATA.appearance };
+      const defaultBg = { ...INITIAL_CMS_DATA.background };
+      const defaultMot = { ...INITIAL_CMS_DATA.motion };
+      setAppearance(defaultApp);
+      setBackground(defaultBg);
+      setMotion(defaultMot);
+      handleSaveSettings('settings', defaultBg, defaultApp, defaultMot);
       showToast('Visual token berhasil dikembalikan ke default!', 'info');
+    }
+  };
+
+  const handleSaveSettings = async (type: string, bgVal = background, appVal = appearance, motVal = motion) => {
+    setIsSavingModule(type);
+    try {
+      await api.put('/api/settings', {
+        background: bgVal,
+        appearance: appVal,
+        motion: motVal
+      });
+      onSave({
+        ...getCompiledData(),
+        background: bgVal,
+        appearance: appVal,
+        motion: motVal
+      });
+      showToast('Pengaturan visual berhasil disimpan ke server!', 'success');
+    } catch (err: any) {
+      showToast(err.message || 'Gagal menyimpan pengaturan visual.', 'error');
+    } finally {
+      setIsSavingModule(null);
     }
   };
 
@@ -235,9 +291,37 @@ export default function AdminPortal({ data, onSave, onPublish, onExit, onPreview
             <Menu className="w-5 h-5" />
           </button>
           
-          <div className="flex items-baseline gap-2">
-            <span className="text-xs font-black uppercase tracking-[0.2em] text-[#25d0a4] Everybody">Alya CMS</span>
-            <span className="text-[8px] bg-[#131418] text-[#8e8f9b] px-2 py-0.5 rounded border border-white/10 uppercase font-bold tracking-wider">Control Panel</span>
+          <div className="flex items-center gap-2">
+            <div className="flex items-baseline gap-2">
+              <span className="text-xs font-black uppercase tracking-[0.2em] text-[#25d0a4] Everybody">Alya CMS</span>
+              <span className="text-[8px] bg-[#131418] text-[#8e8f9b] px-2 py-0.5 rounded border border-white/10 uppercase font-bold tracking-wider">Control Panel</span>
+            </div>
+
+            {/* Real REST API + MySQL Connectivity widget */}
+            <button 
+              onClick={checkApiStatus}
+              disabled={checkingApi}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#131418] hover:bg-white/5 border border-white/10 text-[9px] font-bold uppercase transition cursor-pointer select-none"
+              title="Status Koneksi Database & REST API (Klik untuk memverifikasi)"
+            >
+              {checkingApi ? (
+                <RefreshCw className="w-3 h-3 animate-spin text-[#25d0a4]" />
+              ) : apiOnline === true ? (
+                <Wifi className="w-3 h-3 text-[#25d0a4]" />
+              ) : (
+                <WifiOff className="w-3 h-3 text-red-500" />
+              )}
+              
+              <span className={`hidden lg:inline font-bold ${apiOnline === true ? 'text-[#25d0a4]' : 'text-red-400'}`}>
+                {apiOnline === true ? 'Backend Connected' : 'Backend Connection Error'}
+              </span>
+
+              {apiOnline === true && (
+                <span className={`px-1 py-0.5 rounded-[4px] text-[8px] font-black ${dbOnline ? 'bg-[#25d0a4]/10 text-[#25d0a4]' : 'bg-red-500/10 text-red-400'}`}>
+                  DB: {dbOnline ? 'CONNECTED' : 'DISCONNECTED'}
+                </span>
+              )}
+            </button>
           </div>
         </div>
 
@@ -312,13 +396,20 @@ export default function AdminPortal({ data, onSave, onPublish, onExit, onPreview
           </nav>
 
           {/* Logout trigger at sidebar footer */}
-          <div className="p-3 border-t border-white/5">
+          <div className="p-3 border-t border-white/5 space-y-1">
             <button
               onClick={onExit}
+              className="w-full flex items-center gap-3 p-2.5 rounded-lg text-[10px] font-bold tracking-wider uppercase text-emerald-400 hover:bg-emerald-950/10 transition cursor-pointer"
+            >
+              <Eye className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
+              {!sidebarCollapsed && <span>Tampilkan Web</span>}
+            </button>
+            <button
+              onClick={onLogout}
               className="w-full flex items-center gap-3 p-2.5 rounded-lg text-[10px] font-bold tracking-wider uppercase text-red-400 hover:bg-red-950/10 transition cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5 text-red-400 flex-shrink-0" />
-              {!sidebarCollapsed && <span>Kembali ke Web</span>}
+              {!sidebarCollapsed && <span>Log Out Portal</span>}
             </button>
           </div>
         </aside>
@@ -367,13 +458,20 @@ export default function AdminPortal({ data, onSave, onPublish, onExit, onPreview
                 })}
               </nav>
 
-              <div className="p-4 border-t border-white/5">
+              <div className="p-4 border-t border-white/5 space-y-1">
                 <button
                   onClick={onExit}
+                  className="w-full flex items-center gap-3.5 p-3 rounded-lg text-[10px] font-bold tracking-wider uppercase text-emerald-400 hover:bg-emerald-950/10 transition cursor-pointer"
+                >
+                  <Eye className="w-4 h-4 text-emerald-400" />
+                  <span>Tampilkan Web</span>
+                </button>
+                <button
+                  onClick={onLogout}
                   className="w-full flex items-center gap-3.5 p-3 rounded-lg text-[10px] font-bold tracking-wider uppercase text-red-400 hover:bg-red-950/10 transition cursor-pointer"
                 >
                   <LogOut className="w-4 h-4 text-red-400" />
-                  <span>Kembali ke Web</span>
+                  <span>Log Out Portal</span>
                 </button>
               </div>
             </div>
@@ -1076,13 +1174,27 @@ export default function AdminPortal({ data, onSave, onPublish, onExit, onPreview
                   <div className="text-[10px] uppercase font-black tracking-widest text-[#25d0a4] mb-1">Aksi Cepat</div>
                   <div className="grid grid-cols-3 gap-2">
                     <button
-                      onClick={() => {
-                        onSave(getCompiledData());
-                        showToast('Draf berhasil disimpan!', 'success');
+                      disabled={isSavingModule === 'hero'}
+                      onClick={async () => {
+                        setIsSavingModule('hero');
+                        try {
+                          await api.put('/api/hero', hero);
+                          onSave(getCompiledData());
+                          showToast('Konten Hero berhasil disimpan ke server!', 'success');
+                        } catch (err: any) {
+                          showToast(err.message || 'Gagal menyimpan konten Hero.', 'error');
+                        } finally {
+                          setIsSavingModule(null);
+                        }
                       }}
-                      className="py-2 bg-[#25d0a4] hover:bg-[#25d0a4]/90 text-black text-[9px] font-black uppercase tracking-wider rounded transition cursor-pointer flex items-center justify-center gap-1"
+                      className="py-2 bg-[#25d0a4] hover:bg-[#25d0a4]/90 text-black text-[9px] font-black uppercase tracking-wider rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      <Save className="w-3.5 h-3.5" /> Simpan Draft
+                      {isSavingModule === 'hero' ? (
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Save className="w-3.5 h-3.5" />
+                      )}
+                      <span>{isSavingModule === 'hero' ? 'Menyimpan...' : 'Simpan Hero'}</span>
                     </button>
                     
                     <button
@@ -1189,6 +1301,39 @@ export default function AdminPortal({ data, onSave, onPublish, onExit, onPreview
                     </button>
                   </div>
                 </div>
+
+                {/* Direct REST API Sync Button */}
+                <div className="pt-6 border-t border-white/5 text-right">
+                  <button
+                    type="button"
+                    disabled={isSavingModule === 'profile'}
+                    onClick={async () => {
+                      setIsSavingModule('profile');
+                      try {
+                        await api.put('/api/profile', profile);
+                        onSave(getCompiledData());
+                        showToast('Profil Saya berhasil diperbarui di server!', 'success');
+                      } catch (err: any) {
+                        showToast(err.message || 'Gagal memperbarui profil.', 'error');
+                      } finally {
+                        setIsSavingModule(null);
+                      }
+                    }}
+                    className="px-6 py-3 bg-[#25d0a4] hover:bg-[#25d0a4]/90 disabled:opacity-50 disabled:cursor-not-allowed text-black text-[10px] font-black uppercase tracking-wider rounded-lg transition flex items-center justify-center gap-1.5 ml-auto cursor-pointer"
+                  >
+                    {isSavingModule === 'profile' ? (
+                      <>
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        <span>Menyimpan...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Save className="w-3.5 h-3.5" />
+                        <span>Simpan Profil Saya</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </form>
             </div>
           )}
@@ -1255,15 +1400,21 @@ export default function AdminPortal({ data, onSave, onPublish, onExit, onPreview
                           <Edit3 className="w-3.5 h-3.5" />
                         </button>
                         <button 
-                          onClick={() => {
-                            const duplicated: SkillItem = {
-                              ...skill,
-                              id: 's_' + Date.now(),
-                              nama: `${skill.nama} (Copy)`,
-                              urutan: skills.length + 1
-                            };
-                            setSkills([...skills, duplicated]);
-                            showToast('Skill berhasil diduplikasi!', 'success');
+                          onClick={async () => {
+                            try {
+                              const duplicated: SkillItem = {
+                                ...skill,
+                                id: 's_' + Date.now(),
+                                nama: `${skill.nama} (Copy)`,
+                                urutan: skills.length + 1
+                              };
+                              const res = await api.post('/api/skills', duplicated);
+                              const finalItem = res.success && res.data ? res.data : duplicated;
+                              setSkills([...skills, finalItem]);
+                              showToast('Skill berhasil diduplikasi!', 'success');
+                            } catch (err: any) {
+                              showToast(err.message || 'Gagal menduplikasi skill.', 'error');
+                            }
                           }}
                           className="p-1.5 hover:bg-white/5 text-white/60 rounded cursor-pointer"
                           title="Duplikasi"
@@ -1271,10 +1422,15 @@ export default function AdminPortal({ data, onSave, onPublish, onExit, onPreview
                           <Copy className="w-3.5 h-3.5" />
                         </button>
                         <button 
-                          onClick={() => {
+                          onClick={async () => {
                             if (confirm(`Hapus keahlian ${skill.nama}?`)) {
-                              setSkills(skills.filter(s => s.id !== skill.id).map((s, i) => ({ ...s, urutan: i + 1 })));
-                              showToast('Skill berhasil dihapus!', 'info');
+                              try {
+                                await api.delete(`/api/skills/${skill.id}`);
+                                setSkills(skills.filter(s => s.id !== skill.id).map((s, i) => ({ ...s, urutan: i + 1 })));
+                                showToast('Skill berhasil dihapus!', 'info');
+                              } catch (err: any) {
+                                showToast(err.message || 'Gagal menghapus skill.', 'error');
+                              }
                             }
                           }}
                           className="p-1.5 hover:bg-red-950/10 text-red-400 rounded cursor-pointer"
@@ -1399,11 +1555,23 @@ export default function AdminPortal({ data, onSave, onPublish, onExit, onPreview
 
                     <div className="flex gap-3 pt-2 text-[10px] font-bold uppercase tracking-wider">
                       <button
-                        onClick={() => {
-                          const updated = skills.map(s => s.id === editingSkill.id ? editingSkill : s);
-                          setSkills(updated);
-                          setEditingSkill(null);
-                          showToast('Kompetensi skill diperbarui!', 'success');
+                        onClick={async () => {
+                          try {
+                            let saved;
+                            if (editingSkill.id.startsWith('s_')) {
+                              const res = await api.post('/api/skills', editingSkill);
+                              saved = res.success && res.data ? res.data : editingSkill;
+                            } else {
+                              const res = await api.put(`/api/skills/${editingSkill.id}`, editingSkill);
+                              saved = res.success && res.data ? res.data : editingSkill;
+                            }
+                            const updated = skills.map(s => s.id === editingSkill.id ? saved : s);
+                            setSkills(updated);
+                            setEditingSkill(null);
+                            showToast('Kompetensi skill diperbarui!', 'success');
+                          } catch (err: any) {
+                            showToast(err.message || 'Gagal menyimpan kompetensi.', 'error');
+                          }
                         }}
                         className="flex-1 py-2.5 bg-[#25d0a4] text-black font-black uppercase tracking-wider rounded transition cursor-pointer"
                       >
@@ -1510,16 +1678,22 @@ export default function AdminPortal({ data, onSave, onPublish, onExit, onPreview
                             Edit
                           </button>
                           <button
-                            onClick={() => {
-                              const duplicated: PortfolioItem = {
-                                ...item,
-                                id: 'p_' + Date.now(),
-                                judul: `${item.judul} (Copy)`,
-                                slug: `${item.slug}-copy`,
-                                urutan: portfolio.length + 1
-                              };
-                              setPortfolio([duplicated, ...portfolio]);
-                              showToast('Project berhasil diduplikasi!', 'success');
+                            onClick={async () => {
+                              try {
+                                const duplicated: PortfolioItem = {
+                                  ...item,
+                                  id: 'p_' + Date.now(),
+                                  judul: `${item.judul} (Copy)`,
+                                  slug: `${item.slug}-copy`,
+                                  urutan: portfolio.length + 1
+                                };
+                                const res = await api.post('/api/portfolio', duplicated);
+                                const finalItem = res.success && res.data ? res.data : duplicated;
+                                setPortfolio([finalItem, ...portfolio]);
+                                showToast('Project berhasil diduplikasi!', 'success');
+                              } catch (err: any) {
+                                showToast(err.message || 'Gagal menduplikasi project.', 'error');
+                              }
                             }}
                             className="px-2 py-1.5 bg-[#0e0f12] hover:bg-white/5 rounded border border-white/10 text-white transition cursor-pointer"
                             title="Duplikasi"
@@ -1527,10 +1701,15 @@ export default function AdminPortal({ data, onSave, onPublish, onExit, onPreview
                             <Copy className="w-3.5 h-3.5" />
                           </button>
                           <button
-                            onClick={() => {
+                            onClick={async () => {
                               if (confirm(`Hapus portfolio ${item.judul}?`)) {
-                                setPortfolio(portfolio.filter(p => p.id !== item.id).map((p, i) => ({ ...p, urutan: i + 1 })));
-                                showToast('Portfolio deleted!', 'info');
+                                try {
+                                  await api.delete(`/api/portfolio/${item.id}`);
+                                  setPortfolio(portfolio.filter(p => p.id !== item.id).map((p, i) => ({ ...p, urutan: i + 1 })));
+                                  showToast('Portfolio deleted!', 'info');
+                                } catch (err: any) {
+                                  showToast(err.message || 'Gagal menghapus portfolio.', 'error');
+                                }
                               }
                             }}
                             className="p-1.5 hover:bg-red-950/10 text-red-400 rounded cursor-pointer"
@@ -1723,11 +1902,23 @@ export default function AdminPortal({ data, onSave, onPublish, onExit, onPreview
 
                     <div className="flex gap-3 pt-3 text-[10px] font-bold uppercase tracking-wider">
                       <button
-                        onClick={() => {
-                          const updated = portfolio.map(p => p.id === editingPortfolio.id ? editingPortfolio : p);
-                          setPortfolio(updated);
-                          setEditingPortfolio(null);
-                          showToast('Project case study berhasil disimpan!', 'success');
+                        onClick={async () => {
+                          try {
+                            let saved;
+                            if (editingPortfolio.id.startsWith('p_')) {
+                              const res = await api.post('/api/portfolio', editingPortfolio);
+                              saved = res.success && res.data ? res.data : editingPortfolio;
+                            } else {
+                              const res = await api.put(`/api/portfolio/${editingPortfolio.id}`, editingPortfolio);
+                              saved = res.success && res.data ? res.data : editingPortfolio;
+                            }
+                            const updated = portfolio.map(p => p.id === editingPortfolio.id ? saved : p);
+                            setPortfolio(updated);
+                            setEditingPortfolio(null);
+                            showToast('Project case study berhasil disimpan!', 'success');
+                          } catch (err: any) {
+                            showToast(err.message || 'Gagal menyimpan project.', 'error');
+                          }
                         }}
                         className="flex-1 py-2.5 bg-[#25d0a4] text-black font-black uppercase tracking-wider rounded transition cursor-pointer"
                       >
@@ -1825,10 +2016,15 @@ export default function AdminPortal({ data, onSave, onPublish, onExit, onPreview
                           Edit
                         </button>
                         <button
-                          onClick={() => {
+                          onClick={async () => {
                             if (confirm('Apakah Anda yakin ingin menghapus karya ini?')) {
-                              setHasilKarya(hasilKarya.filter(k => k.id !== karya.id).map((k, i) => ({ ...k, urutan: i + 1 })));
-                              showToast('Karya berhasil dihapus!', 'info');
+                              try {
+                                await api.delete(`/api/works/${karya.id}`);
+                                setHasilKarya(hasilKarya.filter(k => k.id !== karya.id).map((k, i) => ({ ...k, urutan: i + 1 })));
+                                showToast('Karya berhasil dihapus!', 'info');
+                              } catch (err: any) {
+                                showToast(err.message || 'Gagal menghapus karya.', 'error');
+                              }
                             }
                           }}
                           className="p-1 hover:bg-red-950/10 text-red-400 rounded cursor-pointer"
@@ -1938,11 +2134,23 @@ export default function AdminPortal({ data, onSave, onPublish, onExit, onPreview
 
                     <div className="flex gap-3 pt-2 text-[10px] font-bold uppercase tracking-wider">
                       <button
-                        onClick={() => {
-                          const updated = hasilKarya.map(k => k.id === editingKarya.id ? editingKarya : k);
-                          setHasilKarya(updated);
-                          setEditingKarya(null);
-                          showToast('Artwork berhasil diperbarui!', 'success');
+                        onClick={async () => {
+                          try {
+                            let saved;
+                            if (editingKarya.id.startsWith('k_')) {
+                              const res = await api.post('/api/works', editingKarya);
+                              saved = res.success && res.data ? res.data : editingKarya;
+                            } else {
+                              const res = await api.put(`/api/works/${editingKarya.id}`, editingKarya);
+                              saved = res.success && res.data ? res.data : editingKarya;
+                            }
+                            const updated = hasilKarya.map(k => k.id === editingKarya.id ? saved : k);
+                            setHasilKarya(updated);
+                            setEditingKarya(null);
+                            showToast('Artwork berhasil diperbarui!', 'success');
+                          } catch (err: any) {
+                            showToast(err.message || 'Gagal menyimpan karya.', 'error');
+                          }
                         }}
                         className="flex-1 py-2.5 bg-[#25d0a4] text-black font-black uppercase tracking-wider rounded transition cursor-pointer"
                       >
@@ -2024,10 +2232,15 @@ export default function AdminPortal({ data, onSave, onPublish, onExit, onPreview
                       </button>
 
                       <button
-                        onClick={() => {
+                        onClick={async () => {
                           if (confirm(`Hapus tahapan ${step.judul}?`)) {
-                            setProsesKerja(prosesKerja.filter(pk => pk.id !== step.id).map((p, i) => ({ ...p, urutan: i + 1, nomor: `0${i + 1}` })));
-                            showToast('Proses dihapus!', 'info');
+                            try {
+                              await api.delete(`/api/process/${step.id}`);
+                              setProsesKerja(prosesKerja.filter(pk => pk.id !== step.id).map((p, i) => ({ ...p, urutan: i + 1, nomor: `0${i + 1}` })));
+                              showToast('Proses dihapus!', 'info');
+                            } catch (err: any) {
+                              showToast(err.message || 'Gagal menghapus tahapan.', 'error');
+                            }
                           }
                         }}
                         className="p-1.5 hover:bg-red-950/10 text-red-400 rounded cursor-pointer"
@@ -2112,11 +2325,23 @@ export default function AdminPortal({ data, onSave, onPublish, onExit, onPreview
 
                     <div className="flex gap-3 pt-2 text-[10px] font-bold uppercase tracking-wider">
                       <button
-                        onClick={() => {
-                          const updated = prosesKerja.map(pk => pk.id === editingProses.id ? editingProses : pk);
-                          setProsesKerja(updated);
-                          setEditingProses(null);
-                          showToast('Tahapan proses berhasil disimpan!', 'success');
+                        onClick={async () => {
+                          try {
+                            let saved;
+                            if (editingProses.id.startsWith('pk_')) {
+                              const res = await api.post('/api/process', editingProses);
+                              saved = res.success && res.data ? res.data : editingProses;
+                            } else {
+                              const res = await api.put(`/api/process/${editingProses.id}`, editingProses);
+                              saved = res.success && res.data ? res.data : editingProses;
+                            }
+                            const updated = prosesKerja.map(pk => pk.id === editingProses.id ? saved : pk);
+                            setProsesKerja(updated);
+                            setEditingProses(null);
+                            showToast('Tahapan proses berhasil disimpan!', 'success');
+                          } catch (err: any) {
+                            showToast(err.message || 'Gagal menyimpan tahapan.', 'error');
+                          }
                         }}
                         className="flex-1 py-2.5 bg-[#25d0a4] text-black font-black uppercase tracking-wider rounded transition cursor-pointer"
                       >
@@ -2201,6 +2426,39 @@ export default function AdminPortal({ data, onSave, onPublish, onExit, onPreview
                     className="w-full bg-[#0e0f12] border border-white/10 rounded-lg px-4 py-2.5 text-xs text-white focus:outline-none focus:border-[#25d0a4] transition"
                   />
                 </div>
+
+                {/* Direct REST API Sync Button */}
+                <div className="pt-6 border-t border-white/5 text-right">
+                  <button
+                    type="button"
+                    disabled={isSavingModule === 'contact'}
+                    onClick={async () => {
+                      setIsSavingModule('contact');
+                      try {
+                        await api.put('/api/contact', kontak);
+                        onSave(getCompiledData());
+                        showToast('Info Kontak berhasil diperbarui di server!', 'success');
+                      } catch (err: any) {
+                        showToast(err.message || 'Gagal memperbarui kontak.', 'error');
+                      } finally {
+                        setIsSavingModule(null);
+                      }
+                    }}
+                    className="px-6 py-3 bg-[#25d0a4] hover:bg-[#25d0a4]/90 disabled:opacity-50 disabled:cursor-not-allowed text-black text-[10px] font-black uppercase tracking-wider rounded-lg transition flex items-center justify-center gap-1.5 ml-auto cursor-pointer"
+                  >
+                    {isSavingModule === 'contact' ? (
+                      <>
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        <span>Menyimpan...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Save className="w-3.5 h-3.5" />
+                        <span>Simpan Info Kontak</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </form>
             </div>
           )}
@@ -2284,10 +2542,15 @@ export default function AdminPortal({ data, onSave, onPublish, onExit, onPreview
                       </button>
 
                       <button
-                        onClick={() => {
+                        onClick={async () => {
                           if (confirm(`Hapus link sosial ${sm.nama}?`)) {
-                            setSosialMedia(sosialMedia.filter(x => x.id !== sm.id).map((x, i) => ({ ...x, urutan: i + 1 })));
-                            showToast('Sosial Media dihapus!', 'info');
+                            try {
+                              await api.delete(`/api/social/${sm.id}`);
+                              setSosialMedia(sosialMedia.filter(x => x.id !== sm.id).map((x, i) => ({ ...x, urutan: i + 1 })));
+                              showToast('Sosial Media dihapus!', 'info');
+                            } catch (err: any) {
+                              showToast(err.message || 'Gagal menghapus sosial media.', 'error');
+                            }
                           }
                         }}
                         className="p-1.5 hover:bg-red-950/10 text-red-400 rounded cursor-pointer"
@@ -2342,11 +2605,23 @@ export default function AdminPortal({ data, onSave, onPublish, onExit, onPreview
 
                     <div className="flex gap-3 pt-2 text-[10px] font-bold uppercase tracking-wider">
                       <button
-                        onClick={() => {
-                          const updated = sosialMedia.map(x => x.id === editingSocial.id ? editingSocial : x);
-                          setSosialMedia(updated);
-                          setEditingSocial(null);
-                          showToast('Sosial Media berhasil diperbarui!', 'success');
+                        onClick={async () => {
+                          try {
+                            let saved;
+                            if (editingSocial.id.startsWith('sm_')) {
+                              const res = await api.post('/api/social', editingSocial);
+                              saved = res.success && res.data ? res.data : editingSocial;
+                            } else {
+                              const res = await api.put(`/api/social/${editingSocial.id}`, editingSocial);
+                              saved = res.success && res.data ? res.data : editingSocial;
+                            }
+                            const updated = sosialMedia.map(x => x.id === editingSocial.id ? saved : x);
+                            setSosialMedia(updated);
+                            setEditingSocial(null);
+                            showToast('Sosial Media berhasil diperbarui!', 'success');
+                          } catch (err: any) {
+                            showToast(err.message || 'Gagal menyimpan sosial media.', 'error');
+                          }
                         }}
                         className="flex-1 py-2.5 bg-[#25d0a4] text-black font-black uppercase tracking-wider rounded transition cursor-pointer"
                       >
@@ -2510,6 +2785,28 @@ export default function AdminPortal({ data, onSave, onPublish, onExit, onPreview
                     />
                   </div>
                 </div>
+
+                {/* Direct REST API Sync Button */}
+                <div className="pt-6 border-t border-white/5 text-right">
+                  <button
+                    type="button"
+                    disabled={isSavingModule === 'background'}
+                    onClick={() => handleSaveSettings('background')}
+                    className="px-6 py-3 bg-[#25d0a4] hover:bg-[#25d0a4]/90 disabled:opacity-50 disabled:cursor-not-allowed text-black text-[10px] font-black uppercase tracking-wider rounded-lg transition flex items-center justify-center gap-1.5 ml-auto cursor-pointer"
+                  >
+                    {isSavingModule === 'background' ? (
+                      <>
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        <span>Menyimpan...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Save className="w-3.5 h-3.5" />
+                        <span>Simpan Latar Belakang</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </form>
 
               {/* LIVE PREVIEW BOX */}
@@ -2628,6 +2925,28 @@ export default function AdminPortal({ data, onSave, onPublish, onExit, onPreview
                     />
                   </div>
                 </div>
+
+                {/* Direct REST API Sync Button */}
+                <div className="pt-6 border-t border-white/5 text-right">
+                  <button
+                    type="button"
+                    disabled={isSavingModule === 'appearance'}
+                    onClick={() => handleSaveSettings('appearance')}
+                    className="px-6 py-3 bg-[#25d0a4] hover:bg-[#25d0a4]/90 disabled:opacity-50 disabled:cursor-not-allowed text-black text-[10px] font-black uppercase tracking-wider rounded-lg transition flex items-center justify-center gap-1.5 ml-auto cursor-pointer"
+                  >
+                    {isSavingModule === 'appearance' ? (
+                      <>
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        <span>Menyimpan...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Save className="w-3.5 h-3.5" />
+                        <span>Simpan Gaya Visual</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             </div>
           )}
@@ -2714,6 +3033,28 @@ export default function AdminPortal({ data, onSave, onPublish, onExit, onPreview
                       disabled={!motion.enabled}
                     />
                   </div>
+                </div>
+
+                {/* Direct REST API Sync Button */}
+                <div className="pt-6 border-t border-white/5 text-right">
+                  <button
+                    type="button"
+                    disabled={isSavingModule === 'motion'}
+                    onClick={() => handleSaveSettings('motion')}
+                    className="px-6 py-3 bg-[#25d0a4] hover:bg-[#25d0a4]/90 disabled:opacity-50 disabled:cursor-not-allowed text-black text-[10px] font-black uppercase tracking-wider rounded-lg transition flex items-center justify-center gap-1.5 ml-auto cursor-pointer"
+                  >
+                    {isSavingModule === 'motion' ? (
+                      <>
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        <span>Menyimpan...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Save className="w-3.5 h-3.5" />
+                        <span>Simpan Intensitas Animasi</span>
+                      </>
+                    )}
+                  </button>
                 </div>
               </form>
             </div>

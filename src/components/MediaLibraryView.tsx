@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { MediaItem } from '../types';
+import { api } from '../services/api';
 import { 
   Search, 
   Upload, 
@@ -29,6 +30,7 @@ export default function MediaLibraryView({ mediaLibrary, onUpload, onDelete, onR
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [editNameId, setEditNameId] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
+  const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Filter & Search
@@ -51,22 +53,34 @@ export default function MediaLibraryView({ mediaLibrary, onUpload, onDelete, onR
     }
   };
 
-  const handleFile = (file: File) => {
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      const base64Url = reader.result as string;
-      const newItem: MediaItem = {
-        id: 'ml_' + Math.random().toString(36).substring(2, 9),
-        name: file.name,
-        type: file.type,
-        size: file.size,
-        uploadDate: new Date().toISOString().split('T')[0],
-        url: base64Url,
-        inUse: false
-      };
-      onUpload(newItem);
-    };
-    reader.readAsDataURL(file);
+  const handleFile = async (file: File) => {
+    if (isUploading) return;
+    setIsUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      
+      const res = await api.post('/api/media/upload', formData);
+      if (res.success) {
+        const serverData = res.data || {};
+        const newItem: MediaItem = {
+          id: serverData.id || 'ml_' + Math.random().toString(36).substring(2, 9),
+          name: serverData.name || file.name,
+          type: serverData.type || file.type,
+          size: serverData.size || file.size,
+          uploadDate: serverData.uploadDate || new Date().toISOString().split('T')[0],
+          url: serverData.url || '',
+          inUse: false
+        };
+        onUpload(newItem);
+      } else {
+        throw new Error(res.message || 'Gagal mengunggah file ke hosting.');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Terjadi kesalahan koneksi saat mengunggah file.');
+    } finally {
+      setIsUploading(false);
+    }
   };
 
   const handleDrop = (e: React.DragEvent) => {
@@ -168,12 +182,12 @@ export default function MediaLibraryView({ mediaLibrary, onUpload, onDelete, onR
             onDragOver={handleDrag}
             onDragLeave={handleDrag}
             onDrop={handleDrop}
-            onClick={() => fileInputRef.current?.click()}
+            onClick={() => !isUploading && fileInputRef.current?.click()}
             className={`border border-dashed rounded-2xl p-8 flex flex-col items-center justify-center text-center cursor-pointer transition-all duration-150 ${
               dragActive 
                 ? 'border-[#25d0a4] bg-[#25d0a4]/5' 
                 : 'border-white/10 bg-[#131418] hover:border-white/20'
-            }`}
+            } ${isUploading ? 'opacity-55 cursor-wait' : ''}`}
           >
             <input
               ref={fileInputRef}
@@ -181,11 +195,14 @@ export default function MediaLibraryView({ mediaLibrary, onUpload, onDelete, onR
               onChange={handleChange}
               accept="image/*,application/pdf"
               className="hidden"
+              disabled={isUploading}
             />
             <div className="w-10 h-10 rounded-full bg-[#0e0f12] flex items-center justify-center text-[#25d0a4] mb-3 border border-white/5">
-              <Upload className="w-4 h-4" />
+              <Upload className={`w-4 h-4 ${isUploading ? 'animate-bounce' : ''}`} />
             </div>
-            <p className="text-xs font-bold text-white uppercase tracking-wider">Tarik &amp; lepas file ke sini, atau klik untuk memilih</p>
+            <p className="text-xs font-bold text-white uppercase tracking-wider">
+              {isUploading ? 'Sedang mengunggah berkas...' : 'Tarik & lepas file ke sini, atau klik untuk memilih'}
+            </p>
             <p className="text-[10px] text-[#8e8f9b] mt-1 font-bold uppercase tracking-widest">Mendukung PNG, JPG, WebP, SVG, PDF up to 5MB</p>
           </div>
 

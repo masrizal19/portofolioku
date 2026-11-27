@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ImageObject, MediaItem } from '../types';
+import { api } from '../services/api';
 import { getImageUrl, getImageSource, formatBytes } from '../lib/imageUtils';
 import { Upload, Image as ImageIcon, Link2, Trash2, Edit, AlertCircle, CheckCircle2 } from 'lucide-react';
 
@@ -25,6 +26,7 @@ export default function ImagePicker({
   const [urlError, setUrlError] = useState('');
   const [dragOver, setDragOver] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const currentUrl = getImageUrl(value);
@@ -80,32 +82,44 @@ export default function ImagePicker({
   };
 
   // Process selected file
-  const processFile = (file: File) => {
+  const processFile = async (file: File) => {
     if (!file.type.startsWith('image/')) {
       alert('Hanya diperbolehkan berkas gambar (PNG, JPG, JPEG, WebP, SVG)');
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const base64Url = reader.result as string;
+    setIsUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
       
-      onUploadToLibrary({
-        name: file.name,
-        type: file.type,
-        size: file.size,
-        url: base64Url
-      });
+      const res = await api.post('/api/media/upload', formData);
+      if (res.success) {
+        const serverData = res.data || {};
+        const url = serverData.url || '';
+        
+        onUploadToLibrary({
+          name: serverData.name || file.name,
+          type: serverData.type || file.type,
+          size: serverData.size || file.size,
+          url: url
+        });
 
-      onChange({
-        url: base64Url,
-        source: 'UPLOAD',
-        name: file.name,
-        type: file.type,
-        size: file.size
-      });
-    };
-    reader.readAsDataURL(file);
+        onChange({
+          url: url,
+          source: 'UPLOAD',
+          name: serverData.name || file.name,
+          type: serverData.type || file.type,
+          size: serverData.size || file.size
+        });
+      } else {
+        throw new Error(res.message || 'Gagal mengunggah gambar.');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Terjadi kesalahan koneksi saat mengunggah gambar.');
+    } finally {
+      setIsUploading(false);
+    }
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -201,12 +215,12 @@ export default function ImagePicker({
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
-            onClick={() => fileInputRef.current?.click()}
+            onClick={() => !isUploading && fileInputRef.current?.click()}
             className={`border border-dashed rounded-lg p-5 text-center cursor-pointer transition flex flex-col items-center justify-center min-h-[120px] ${
               dragOver
                 ? 'border-[#25d0a4] bg-[#25d0a4]/5'
                 : 'border-white/10 hover:border-white/20 bg-[#0e0f12]'
-            }`}
+            } ${isUploading ? 'opacity-55 cursor-wait' : ''}`}
           >
             <input
               type="file"
@@ -214,9 +228,12 @@ export default function ImagePicker({
               onChange={handleFileChange}
               accept="image/*"
               className="hidden"
+              disabled={isUploading}
             />
-            <Upload className="w-6 h-6 text-[#8e8f9b] mb-2" />
-            <p className="text-[10px] font-bold text-white uppercase tracking-wider">Tarik & taruh gambar, atau klik untuk memilih</p>
+            <Upload className={`w-6 h-6 text-[#8e8f9b] mb-2 ${isUploading ? 'animate-bounce' : ''}`} />
+            <p className="text-[10px] font-bold text-white uppercase tracking-wider">
+              {isUploading ? 'Sedang mengunggah...' : 'Tarik & taruh gambar, atau klik untuk memilih'}
+            </p>
             <p className="text-[8px] text-[#8e8f9b] mt-0.5 uppercase tracking-widest">Mendukung PNG, JPG, JPEG, WebP, SVG</p>
           </div>
         )}
