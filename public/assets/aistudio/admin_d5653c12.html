@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="id"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark"><meta name="robots" content="noindex,nofollow">
+<title>Admin Panel — Portofolio</title>
+<link href="https://fonts.googleapis.com/css2?family=Anybody:ital,wdth,wght@0,50..150,100..900;1,50..150,100..900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#1b1c23;--bg-2:#23242c;--bg-3:#2b2c35;--line:#3a3b45;--ink:#f6f6f8;--ink-2:#c9cad2;--muted:#8e8f9b;--coral:#ff5f4a;--mint:#25d0a4;--violet:#5a3cff;--ease:cubic-bezier(.2,.75,.2,1);font-family:'Anybody','Arial Black',Arial,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-weight:300;font-stretch:115%;line-height:1.5;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px clamp(16px,3vw,40px);background:rgba(27,28,35,.7);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
+.logo{font-weight:850;font-stretch:135%;letter-spacing:-.02em;font-size:1.05rem}.logo i{font-style:italic;font-weight:200;font-stretch:55%;color:var(--ink-2)}
+.tr{display:flex;gap:10px;align-items:center}.st{font-size:.7rem;color:var(--mint);opacity:0;transition:opacity .5s}.st.on{opacity:1}.st.err{color:var(--coral)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.5em;padding:.8em 1.5em;border-radius:999px;border:1px solid var(--ink);background:var(--ink);color:#14151a;font-size:.78rem;font-weight:500;font-stretch:120%;text-decoration:none;cursor:pointer;transition:transform .5s var(--ease),background .4s,color .4s,border-color .4s}
+.btn:hover{transform:translateY(-2px)}.btn.o{background:transparent;color:var(--ink-2);border-color:var(--line)}.btn.o:hover{border-color:var(--ink);color:var(--ink)}.btn.m{background:var(--mint);border-color:var(--mint)}.btn.d{background:transparent;color:var(--coral);border-color:var(--coral)}
+.wrap{display:grid;grid-template-columns:230px minmax(0,1fr);gap:clamp(18px,3vw,48px);max-width:1180px;margin:0 auto;padding:clamp(18px,3vw,40px)}
+.nav{position:sticky;top:84px;align-self:start;display:flex;flex-direction:column;gap:8px}
+.nav button{text-align:left;padding:.95em 1.3em;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink-2);font-size:.82rem;cursor:pointer;transition:all .5s var(--ease)}
+.nav button:hover{border-color:var(--ink);color:var(--ink)}.nav button.a{background:var(--violet);border-color:var(--violet);color:#fff;transform:translateX(6px)}
+h1{margin:0 0 6px;font-size:clamp(1.8rem,4.4vw,3.4rem);font-weight:850;font-stretch:135%;letter-spacing:-.03em;line-height:1}
+.sub{color:var(--muted);font-size:.85rem;margin:0 0 28px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.grid .w{grid-column:1/-1}
+.f{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}.f>span{font-size:.68rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;font-stretch:120%}
+.f input[type=text],.f input[type=url],.f input[type=number],.f textarea,.f select{width:100%;padding:.85em 1.1em;border-radius:16px;border:1px solid var(--line);background:var(--bg-2);font-size:.88rem;transition:border-color .4s}
+.f textarea{resize:vertical;line-height:1.55}.f input:focus,.f textarea:focus,.f select:focus{outline:0;border-color:var(--mint)}
+.f.col{flex-direction:row;align-items:center;gap:10px;flex-wrap:wrap}.f.col>span{flex:1 0 100%}.f.col input[type=color]{width:54px;height:46px;border:1px solid var(--line);border-radius:14px;background:var(--bg-2);padding:3px;cursor:pointer}.f.col input[type=text]{flex:1}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:22px;padding:clamp(16px,2.4vw,26px);margin-bottom:16px;animation:in .7s var(--ease) both}
+.card header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}.card header b{font-weight:850;font-stretch:135%;font-size:1rem}
+.ib{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--bg-2);cursor:pointer;margin-left:6px;transition:all .4s}.ib:hover{background:var(--coral);border-color:var(--coral);color:#fff}
+.up{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.up img{width:64px;height:64px;object-fit:cover;border-radius:14px;border:1px solid var(--line)}.up i{color:var(--muted);font-size:.75rem}.up input[type=text]{flex:1;min-width:140px}
+.up video{width:96px;height:64px;object-fit:cover;border-radius:14px;border:1px solid var(--line)}.pre{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px}.sw{display:inline-flex;gap:3px}.sw s{width:14px;height:14px;border-radius:50%;display:block}
+.note{background:var(--bg-2);border:1px solid var(--line);border-radius:22px;padding:20px 24px;font-size:.84rem;color:var(--ink-2);margin-bottom:20px}.note ol{margin:8px 0 0;padding-left:1.2em}.note code{color:var(--mint)}
+.acts{display:flex;gap:10px;flex-wrap:wrap}
+@keyframes in{from{opacity:0;transform:translateY(16px);filter:blur(8px)}to{opacity:1;transform:none;filter:none}}
+main>*{animation:in .8s var(--ease) both}
+@media(max-width:820px){.wrap{grid-template-columns:1fr}.nav{position:static;flex-direction:row;overflow-x:auto;padding-bottom:6px}.nav button{white-space:nowrap}.nav button.a{transform:none}.grid{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<header class="top"><div class="logo">Admin <i>Panel</i></div>
+<div class="tr"><span class="st" id="st">Tersimpan</span><a class="btn o" href="portfolio.html" target="_blank" rel="noopener">Buka situs ↗</a></div></header>
+<div class="wrap"><nav class="nav" id="nav"></nav><main id="main"></main></div>
+
+<script src="site-data.js"></script>
+<script>
+const KEY='portfolio_site_data_v1';
+const BG0=()=>({type:'none',c1:'#1b1c23',c2:'#5a3cff',angle:135,file:'',dim:35,blur:0});
+const DEF={name:'Alya Pratama',
+colors:{bg:'#1b1c23',bg2:'#23242c',ink:'#f6f6f8',coral:'#ff5f4a',mint:'#25d0a4',violet:'#5a3cff'},
+bg:BG0(),secs:{hero:BG0(),intro:BG0(),work:BG0(),about:BG0(),process:BG0(),contact:BG0()},
+hero:{hello:'Halo, saya *Alya Pratama* alias *AYA*',role1:'Creative',cond:'Visual',role2:'Designer',pills:['Brand Designer','Product Designer','UI/UX Designer'],stats:[{n:5,suffix:'',label:'tahun pengalaman'},{n:60,suffix:'+',label:'proyek selesai'}],photo:''},
+intro:'Saya membuat antarmuka yang *tidak konvensional* namun fungsional dan enak dipakai, untuk mobile dan web.',
+workTitle:'Karya',
+works:[['Kopi Senja App','#5ed81a','4/5'],['Portal Iklim','#6b5d1a','1/1'],['Rumah Denim','#a9d6ec','1/1'],['Kelas Pintar','#8fb0cf','4/5']].map(a=>({title:a[0],desc:'',long:'',cover:'',video:'',site:'',link:'',linkLabel:'Buka tautan',color:a[1],ratio:a[2]})),
+about:'Desainer produk yang senang merancang pengalaman digital yang terasa sederhana dan hidup. Dengan latar belakang desain grafis dan riset pengguna, saya menerjemahkan ide menjadi antarmuka yang intuitif dan indah dipakai. Pendekatan saya berakar pada *empati,* *ketelitian pada detail,* dan *komitmen untuk terus belajar.*',
+cv:{label:'Unduh CV',file:''},
+process:[['Pahami','Riset pengguna / Wawancara mendalam'],['Rumuskan','User story / Alur pengguna'],['Rancang','Panduan gaya / Wireframe & prototipe'],['Serahkan','Handoff ke developer / Uji kegunaan']].map(a=>({t:a[0],d:a[1]})),
+contact:{eyebrow:'Butuh desainer?',title:'Ayo bekerja sama.',b1:'Kirim pesan',u1:'mailto:halo@namakamu.com',b2:'Diskusi proyek',u2:'https://wa.me/6281200000000',email:'halo@namakamu.com',phone:'+62 812-0000-0000'},
+socials:[['Instagram','@namakamu'],['LinkedIn','/in/namakamu'],['Behance','/namakamu'],['Dribbble','/namakamu']].map(a=>({n:a[0],h:a[1],u:''})),
+credit:'Dirancang & dikembangkan dengan ♥ oleh Alya Pratama\n© 2026 Hak cipta dilindungi.'};
+const ADD={works:()=>({title:'Karya baru',desc:'',long:'',cover:'',video:'',site:'',link:'',linkLabel:'Buka tautan',color:'#23242c',ratio:'4/5'}),process:()=>({t:'Langkah baru',d:''}),socials:()=>({n:'Platform',h:'@handle',u:''})};
+const PRE=[['Bawaan (video)',{bg:'#1b1c23',bg2:'#23242c',ink:'#f6f6f8',coral:'#ff5f4a',mint:'#25d0a4',violet:'#5a3cff'}],['Biru malam',{bg:'#0f1a2e',bg2:'#172540',ink:'#f2f6ff',coral:'#ff7a59',mint:'#3fe0c5',violet:'#3d7bff'}],['Hutan',{bg:'#14201a',bg2:'#1c2c24',ink:'#f3f7f2',coral:'#ff8a5b',mint:'#7ee081',violet:'#7a5cff'}]];
+const TABS=[['hero','Profil & Hero'],['colors','Warna'],['bg','Latar Belakang'],['works','Karya'],['about','Tentang & Proses'],['contact','Kontak & Sosial'],['pub','Simpan & Publikasi']];
+const $=(s,r=document)=>r.querySelector(s),esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const clone=o=>JSON.parse(JSON.stringify(o));
+let D,tab='hero',tm;
+function load(){let s={};try{s=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}D=Object.assign(clone(DEF),window.SITE_DATA||{},s)}
+const g=p=>p.split('.').reduce((a,k)=>a==null?a:a[k],D);
+function put(p,v){const k=p.split('.');let o=D;k.slice(0,-1).forEach(x=>o=o[x]);o[k.at(-1)]=v;save()}
+function save(){clearTimeout(tm);tm=setTimeout(()=>{const st=$('#st');try{localStorage.setItem(KEY,JSON.stringify(D));st.textContent='Tersimpan ✓';st.className='st on'}catch(e){st.textContent='Penyimpanan penuh. Pakai URL/path gambar, atau unduh site-data.js';st.className='st on err'}setTimeout(()=>st.classList.remove('on'),2200)},250)}
+const F=(p,l,o={})=>{const v=g(p),t=o.t||'text',a=`data-p="${p}"`;
+if(t==='area')return`<label class="f ${o.w||''}"><span>${l}</span><textarea rows="${o.r||3}" ${a} placeholder="${o.ph||''}">${esc(v)}</textarea></label>`;
+if(t==='color')return`<label class="f col"><span>${l}</span><input type="color" ${a} value="${esc(v)}"><input type="text" ${a} value="${esc(v)}"></label>`;
+if(t==='sel')return`<label class="f"><span>${l}</span><select ${a}>${o.o.map(x=>{const[a,b]=[].concat(x);return`<option value="${a}" ${a==v?'selected':''}>${b||a}</option>`}).join('')}</select></label>`;
+return`<label class="f ${o.w||''}"><span>${l}</span><input type="${t}" ${a} value="${esc(v)}" placeholder="${o.ph||''}"></label>`};
+const FILE=(p,l,acc,k)=>{const v=g(p)||'';return`<div class="f w"><span>${l}</span><div class="up">${v?(k==='video'?`<video data-m="${esc(v)}" muted playsinline preload="metadata"></video>`:k==='img'?`<img data-m="${esc(v)}" alt="">`:'<i>📄 File terpilih</i>'):'<i>Belum ada file</i>'}<label class="btn">Pilih dari perangkat<input type="file" accept="${acc}" data-file="${p}:${k}" hidden></label>${v?`<button class="btn d" data-act="clr:${p}">Hapus</button>`:''}</div></div>`};
+const BGF=(p,t)=>{const y=g(p+'.type'),im=y=='image'||y=='video';return`<section class="card"><header><b>${t}</b></header><div class="grid">${F(p+'.type','Jenis latar',{t:'sel',o:[['none','Ikuti warna bawaan'],['color','Warna polos'],['gradient','Gradien'],['image','Foto'],['video','Video']]})}<span></span>${y=='color'||y=='gradient'?F(p+'.c1','Warna 1',{t:'color'}):''}${y=='gradient'?F(p+'.c2','Warna 2',{t:'color'})+F(p+'.angle','Sudut gradien (derajat)',{t:'number'}):''}${im?FILE(p+'.file',y=='video'?'File video (dari file manager)':'File foto (dari file manager)',y=='video'?'video/*':'image/*',y=='video'?'video':'img')+F(p+'.dim','Gelapkan latar (0–90 %)',{t:'number'})+F(p+'.blur','Blur latar (0–30 px)',{t:'number'}):''}</div></section>`};
+const LIST=(k,t,fn)=>`${D[k].map((x,i)=>`<section class="card"><header><b>${t} ${i+1}</b><span><button class="ib" data-act="up:${k}:${i}" aria-label="Naik">↑</button><button class="ib" data-act="dn:${k}:${i}" aria-label="Turun">↓</button><button class="ib" data-act="del:${k}:${i}" aria-label="Hapus">✕</button></span></header><div class="grid">${fn(i)}</div></section>`).join('')}<button class="btn m" data-act="add:${k}">+ Tambah</button>`;
+const V={
+hero:()=>`<h1>Profil & Hero</h1><p class="sub">Bagian paling atas situs. Tanda *kata* membuat teks tebal / miring berwarna.</p><div class="grid">${F('name','Nama (menu atas)')}${F('hero.hello','Kalimat sapaan',{ph:'Halo, saya *Nama*'})}${F('hero.role1','Judul baris 1')}${F('hero.cond','Kata miring tipis')}${F('hero.role2','Judul baris 2')}<span></span>${[0,1,2].map(i=>F('hero.pills.'+i,'Label '+(i+1)+' (kosongkan = sembunyikan)')).join('')}${[0,1].map(i=>F(`hero.stats.${i}.n`,'Angka statistik '+(i+1),{t:'number'})+F(`hero.stats.${i}.suffix`,'Akhiran (mis. +)')+F(`hero.stats.${i}.label`,'Keterangan statistik '+(i+1),{w:'w'})).join('')}${FILE('hero.photo','Foto profil (PNG transparan agar menyatu)','image/*','img')}${F('intro','Kalimat pengantar',{t:'area',w:'w'})}</div>`,
+colors:()=>`<h1>Warna</h1><p class="sub">Berlaku ke seluruh situs, termasuk tombol, label, dan baris proses.</p><div class="pre">${PRE.map((p,i)=>`<button class="btn o" data-act="pre:${i}"><span class="sw">${Object.values(p[1]).slice(0,5).map(c=>`<s style="background:${c}"></s>`).join('')}</span>${p[0]}</button>`).join('')}</div><div class="grid">${F('colors.bg','Latar utama',{t:'color'})}${F('colors.bg2','Latar kartu / tombol',{t:'color'})}${F('colors.ink','Warna teks',{t:'color'})}${F('colors.coral','Aksen coral (teks miring, label)',{t:'color'})}${F('colors.mint','Aksen mint (label, ikon)',{t:'color'})}${F('colors.violet','Aksen violet (baris aktif, label)',{t:'color'})}</div>`,
+works:()=>`<h1>Karya</h1><p class="sub">Tiap karya punya foto sampul, video, website, tautan, deskripsi, dan penjelasan. Klik kartu di situs untuk membuka detailnya.</p>${F('workTitle','Judul bagian')}${LIST('works','Karya',i=>{const p='works.'+i+'.';return F(p+'title','Judul')+F(p+'color','Warna kartu (jika tanpa gambar)',{t:'color'})+F(p+'desc','Deskripsi singkat',{w:'w'})+F(p+'long','Penjelasan lengkap',{t:'area',r:5,w:'w'})+FILE(p+'cover','Foto sampul (dari file manager)','image/*','img')+FILE(p+'video','Video (dari file manager)','video/*','video')+F(p+'site','Link website',{t:'url',ph:'https://…'})+F(p+'link','Link tambahan',{t:'url',ph:'https://… (Behance, Figma, dll.)'})+F(p+'linkLabel','Teks tombol link tambahan')+F(p+'ratio','Bentuk kartu',{t:'sel',o:['4/5','1/1','16/10','3/4']})}) }`,
+about:()=>`<h1>Tentang & Proses</h1><p class="sub">Teks tentang, tombol CV, dan langkah kerja.</p>${F('about','Paragraf tentang',{t:'area',r:6,w:'w'})}<div class="grid">${F('cv.label','Teks tombol CV')}${FILE('cv.file','File CV (PDF)','.pdf,.doc,.docx','doc')}</div><h1 style="font-size:1.6rem;margin:26px 0 14px">Proses kerja</h1>${LIST('process','Langkah',i=>F(`process.${i}.t`,'Judul')+F(`process.${i}.d`,'Keterangan (pisahkan dengan " / ")'))}`,
+contact:()=>`<h1>Kontak & Sosial</h1><p class="sub">Dua tombol besar, info kontak, dan tautan sosial.</p><div class="grid">${F('contact.eyebrow','Label kecil')}${F('contact.title','Judul besar')}${F('contact.b1','Teks tombol 1')}${F('contact.u1','Link tombol 1',{ph:'mailto:… / https://…'})}${F('contact.b2','Teks tombol 2')}${F('contact.u2','Link tombol 2')}${F('contact.email','Email')}${F('contact.phone','Telepon')}</div><h1 style="font-size:1.6rem;margin:26px 0 14px">Sosial media</h1>${LIST('socials','Akun',i=>F(`socials.${i}.n`,'Platform')+F(`socials.${i}.h`,'Handle')+F(`socials.${i}.u`,'Link',{t:'url',w:'w'}))}<div style="height:18px"></div>${F('credit','Teks kredit bawah',{t:'area',w:'w'})}`,
+bg:()=>`<h1>Latar Belakang</h1><p class="sub">Atur latar seluruh halaman, atau latar tiap bagian secara terpisah. Foto/video diambil dari file manager; video diputar otomatis, senyap, dan berulang.</p>${BGF('bg','Latar seluruh halaman')}<h1 style="font-size:1.6rem;margin:26px 0 14px">Latar per bagian</h1>${[['hero','Hero'],['intro','Pengantar'],['work','Karya'],['about','Tentang'],['process','Proses'],['contact','Kontak']].map(a=>BGF('secs.'+a[0],a[1])).join('')}`,
+pub:()=>`<h1>Simpan & Publikasi</h1><p class="sub">Perubahan tersimpan otomatis di browser ini (teks) dan IndexedDB (foto/video), dan langsung terlihat di <code>portfolio.html</code> yang dibuka dari folder / domain yang sama.</p><div class="note"><b>Agar pengunjung ikut melihat perubahan:</b><ol><li>Klik <b>Unduh paket situs (.zip)</b>.</li><li>Ekstrak: isinya <code>site-data.js</code> dan folder <code>media/</code>. Taruh keduanya di folder yang sama dengan <code>portfolio.html</code>, lalu unggah ke hosting.</li><li>Untuk melanjutkan edit di perangkat lain, taruh <code>site-data.js</code> dan <code>media/</code> di sebelah <code>admin.html</code>; admin akan membacanya.</li></ol><br>Jangan unggah <code>admin.html</code> ke hosting publik karena tidak memakai kata sandi.</div><div class="acts"><button class="btn m" data-act="exp">Unduh paket situs (.zip)</button><button class="btn d" data-act="rst">Reset semua</button></div>`};
+function render(){$('#nav').innerHTML=TABS.map(t=>`<button class="${t[0]==tab?'a':''}" data-tab="${t[0]}">${t[1]}</button>`).join('');$('#main').innerHTML=V[tab]();hy()}
+function dl(name,txt,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500)}
+function shrink(f,cb){const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,2000/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);c.toBlob(b=>cb(b||f),'image/webp',.88)};im.src=r.result};r.readAsDataURL(f)}
+document.addEventListener('input',e=>{const t=e.target,p=t.dataset.p;if(!p)return;let v=t.type==='number'?Number(t.value):t.value;put(p,v);if(t.type==='color'||(t.type==='text'&&/colors\./.test(p))){document.querySelectorAll(`[data-p="${p}"]`).forEach(x=>{if(x!==t&&(x.type==='color'?/^#[0-9a-f]{6}$/i.test(v):true))x.value=v})}});
+document.addEventListener('change',e=>{const t=e.target;
+if(t.dataset.file&&t.files[0]){const[p,k]=t.dataset.file.split(':'),f=t.files[0];const done=b=>{const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);store(id,b,f.name).then(()=>{put(p,'idb:'+id);render()}).catch(()=>{const x=$('#st');x.textContent='Gagal menyimpan file';x.className='st on err'})};k==='img'&&/^image\/(jpeg|png|webp)/.test(f.type)?shrink(f,done):done(f)}
+else if(t.dataset.p&&t.tagName==='SELECT'){put(t.dataset.p,t.value);if(/\.type$/.test(t.dataset.p))render()}});
+document.addEventListener('click',e=>{const tb=e.target.closest('[data-tab]');if(tb){tab=tb.dataset.tab;render();scrollTo({top:0});return}
+const b=e.target.closest('[data-act]');if(!b)return;const[a,k,i]=b.dataset.act.split(':'),n=+i;
+if(a==='add'){D[k].push(ADD[k]());save();render()}
+else if(a==='del'){if(confirm('Hapus item ini?')){D[k].splice(n,1);save();render()}}
+else if(a==='up'&&n>0){[D[k][n-1],D[k][n]]=[D[k][n],D[k][n-1]];save();render()}
+else if(a==='dn'&&n<D[k].length-1){[D[k][n+1],D[k][n]]=[D[k][n],D[k][n+1]];save();render()}
+else if(a==='clr'){put(b.dataset.act.slice(4),'');render()}
+else if(a==='pre'){D.colors=clone(PRE[+k][1]);save();render()}
+else if(a==='exp')pack();
+else if(a==='rst'){if(confirm('Kembalikan semua isi ke bawaan?')){localStorage.removeItem(KEY);D=clone(DEF);render()}}});
+/* ---- penyimpanan file (IndexedDB) ---- */
+const DB=()=>new Promise((r,j)=>{const q=indexedDB.open('portfolio_media',1);q.onupgradeneeded=()=>q.result.createObjectStore('f');q.onsuccess=()=>r(q.result);q.onerror=j});
+const store=(id,blob,name)=>DB().then(d=>new Promise((r,j)=>{const t=d.transaction('f','readwrite');t.objectStore('f').put({blob,name,type:blob.type},id);t.oncomplete=r;t.onerror=j}));
+const idbGet=id=>DB().then(d=>new Promise(r=>{const q=d.transaction('f').objectStore('f').get(id);q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}));
+const cache={};const url=v=>!v?Promise.resolve(''):v.indexOf('idb:')?Promise.resolve(v):(cache[v]=cache[v]||idbGet(v.slice(4)).then(x=>x?URL.createObjectURL(x.blob):''));
+function hy(){document.querySelectorAll('[data-m]').forEach(e=>url(e.dataset.m).then(u=>{if(u)e.src=u}))}
+/* ---- ekspor ZIP (tanpa kompresi) ---- */
+const CT=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc=d=>{let c=~0;for(let i=0;i<d.length;i++)c=CT[(c^d[i])&255]^(c>>>8);return~c>>>0};
+function zip(fs){const en=new TextEncoder(),P=[],C=[];let o=0;fs.forEach(f=>{const n=en.encode(f.name),c=crc(f.data),z=f.data.length,h=new DataView(new ArrayBuffer(30));
+h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x800,true);h.setUint16(12,0x21,true);h.setUint32(14,c,true);h.setUint32(18,z,true);h.setUint32(22,z,true);h.setUint16(26,n.length,true);P.push(h.buffer,n,f.data);
+const d=new DataView(new ArrayBuffer(46));d.setUint32(0,0x02014b50,true);d.setUint16(4,20,true);d.setUint16(6,20,true);d.setUint16(8,0x800,true);d.setUint16(14,0x21,true);d.setUint32(16,c,true);d.setUint32(20,z,true);d.setUint32(24,z,true);d.setUint16(28,n.length,true);d.setUint32(42,o,true);C.push(d.buffer,n);o+=30+n.length+z});
+const cs=C.reduce((a,b)=>a+b.byteLength,0),e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,fs.length,true);e.setUint16(10,fs.length,true);e.setUint32(12,cs,true);e.setUint32(16,o,true);return new Blob([...P,...C,e.buffer],{type:'application/zip'})}
+async function pack(){const st=$('#st');st.textContent='Menyiapkan paket…';st.className='st on';const out=clone(D),fs=[],seen={};
+async function walk(o){for(const k in o){const v=o[k];if(typeof v==='string'&&v.startsWith('idb:')){const id=v.slice(4),x=await idbGet(id);if(x){const ext=x.blob.type==='image/webp'?'webp':((x.name.split('.').pop()||'bin').toLowerCase().replace(/[^a-z0-9]/g,'')||'bin'),pa='media/'+id+'.'+ext;if(!seen[id]){seen[id]=1;fs.push({name:pa,data:new Uint8Array(await x.blob.arrayBuffer())})}o[k]=pa}else o[k]=''}else if(v&&typeof v==='object')await walk(v)}}
+await walk(out);fs.unshift({name:'site-data.js',data:new TextEncoder().encode('window.SITE_DATA='+JSON.stringify(out)+';')});
+const a=document.createElement('a');a.href=URL.createObjectURL(zip(fs));a.download='paket-situs.zip';a.click();st.textContent='Paket diunduh ✓';setTimeout(()=>st.classList.remove('on'),2500)}
+load();render();
+</script></body></html>

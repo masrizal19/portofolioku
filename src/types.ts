@@ -1,188 +1,125 @@
-export interface ImageObject {
-  url: string;
-  source: 'UPLOAD' | 'MEDIA_LIBRARY' | 'EXTERNAL_URL';
-  name?: string;
-  size?: number;
-  type?: string;
-}
+export type BgType = 'none' | 'color' | 'gradient' | 'image' | 'video';
 
-export interface HeroBackgroundData {
-  image: string | ImageObject | null;
-  positionX: number;
-  positionY: number;
-  scale: number;
-  opacity: number;
-  brightness: number;
-  contrast: number;
+export interface BgConfig {
+  type: BgType;
+  c1: string;
+  c2: string;
+  angle: number;
+  file?: string;
+  url?: string;
+  media_id?: number | string | null;
+  dim: number;
   blur: number;
-  overlayOpacity: number;
-  overlayColor: string;
 }
 
-export type ContentStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
-
-export interface Badge {
-  id: string;
-  nama: string;
-  warnaBackground: 'coral' | 'mint' | 'violet' | 'gold' | string;
-  warnaText: string;
-  posisi: number;
-  visibility: boolean;
+export interface SiteColors {
+  bg: string;
+  bg2: string;
+  ink: string;
+  coral: string;
+  mint: string;
+  violet: string;
 }
 
-export interface HeroData {
-  nama: string;
-  namaPendek: string;
-  kalimatPembuka: string;
-  headlineUtama: string;
-  headlineKedua: string;
-  visualText: string;
-  fotoProfile: string | ImageObject; // custom image url/object or empty for SVG
-  statistikPengalaman: number;
-  statistikJumlahProject: number;
-  badges: Badge[];
-  heroBackground?: HeroBackgroundData;
+export interface HeroStat {
+  n: number;
+  suffix: string;
+  label: string;
 }
 
-export interface ProfileData {
-  nama: string;
-  deskripsi: string;
-  bio: string;
-  fotoProfil: string | ImageObject;
-  cvSummary: string;
-  highlights: string[];
-  informasiProfesional: { key: string; value: string }[];
+export interface HeroConfig {
+  hello: string;
+  role1: string;
+  cond: string;
+  role2: string;
+  pills: string[];
+  stats: HeroStat[];
+  photo?: string;
+  photo_url?: string;
+  photo_id?: number | string | null;
 }
 
-export interface SkillItem {
-  id: string;
-  nama: string;
-  kategori: string;
-  level: number; // 0-100
-  icon: string; // lucide icon name
-  deskripsi: string;
-  urutan: number;
-  status: ContentStatus;
+export interface WorkItem {
+  id?: number | string;
+  title: string;
+  desc: string;
+  long: string;
+  cover?: string;
+  cover_url?: string;
+  cover_id?: number | string | null;
+  video?: string;
+  video_url?: string;
+  video_id?: number | string | null;
+  site?: string;
+  site_url?: string;
+  link?: string;
+  link_url?: string;
+  linkLabel?: string;
+  link_label?: string;
+  color: string;
+  ratio: '4/5' | '1/1' | '16/10' | '3/4' | string;
+  is_published?: boolean;
+  sort_order?: number;
 }
 
-export interface PortfolioItem {
-  id: string;
-  judul: string;
-  slug: string;
-  kategori: string;
-  thumbnail: string | ImageObject;
-  cover: string | ImageObject;
-  gallery: (string | ImageObject)[];
-  deskripsi: string;
-  client: string;
-  tahun: number;
-  role: string;
-  tools: string[];
-  projectURL: string;
-  prototypeURL: string;
-  status: ContentStatus;
-  urutan: number;
+export interface CvConfig {
+  label: string;
+  file?: string;
+  url?: string;
+  media_id?: number | string | null;
 }
 
-export interface HasilKaryaItem {
-  id: string;
-  judul: string;
-  kategori: 'gambar' | 'poster' | 'branding' | 'logo' | 'UI design' | 'ilustrasi' | 'artwork' | 'mockup' | string;
-  gambar: string | ImageObject;
-  deskripsi: string;
-  tahun: number;
-  tools: string;
-  link: string;
-  urutan: number;
-  status: ContentStatus;
+export interface ProcessItem {
+  id?: number | string;
+  t?: string;
+  title: string;
+  d?: string;
+  description: string;
 }
 
-export interface ProsesKerjaItem {
-  id: string;
-  nomor: string; // '01', '02', etc.
-  judul: string;
-  deskripsi: string;
-  icon: string; // lucide icon name
-  urutan: number;
-  status: ContentStatus;
-}
-
-export interface KontakData {
+export interface ContactConfig {
+  eyebrow: string;
+  title: string;
+  b1: string;
+  u1: string;
+  b2: string;
+  u2: string;
   email: string;
-  telepon: string;
-  whatsapp: string;
-  ctaUtama: string;
-  ctaKedua: string;
-  teksKontak: string;
+  phone: string;
 }
 
-export interface SosialMediaItem {
-  id: string;
-  nama: string;
-  username: string;
-  URL: string;
-  icon: string;
-  urutan: number;
-  visibility: boolean;
-}
-
-export interface MediaItem {
-  id: string;
+export interface SocialItem {
+  id?: number | string;
+  n?: string;
   name: string;
-  type: string; // 'image/png', 'image/jpeg', 'application/pdf', etc.
-  size: number; // in bytes
-  uploadDate: string;
-  url: string; // path or base64
-  inUse?: boolean;
+  h?: string;
+  handle: string;
+  u?: string;
+  url: string;
 }
 
-export interface BackgroundData {
-  type: 'solid' | 'gradient' | 'image' | 'video';
-  solidColor: string;
-  gradientColors: string;
-  image: string | ImageObject;
-  video: string;
-  position: string;
-  size: string;
-  opacity: number;
-  blur: number;
-  brightness: number;
-  contrast: number;
-  overlay: string;
+export interface SecsBgConfig {
+  hero: BgConfig;
+  intro: BgConfig;
+  work: BgConfig;
+  about: BgConfig;
+  process: BgConfig;
+  contact: BgConfig;
 }
 
-export interface AppearanceData {
-  backgroundColor: string;
-  secondaryBackground: string;
-  textColor: string;
-  mutedText: string;
-  accentColor: string;
-  borderColor: string;
-  borderRadius: string;
-  typographyWeight: string;
-}
-
-export interface MotionData {
-  enabled: boolean;
-  speed: number; // 0.1 to 3
-  revealIntensity: number; // 0 to 1
-  blurIntensity: number; // 0 to 1
-  parallaxIntensity: number; // 0 to 1
-  hoverMovement: number; // 0 to 1
-  pageTransition: string;
-}
-
-export interface CMSData {
-  hero: HeroData;
-  profile: ProfileData;
-  skills: SkillItem[];
-  portfolio: PortfolioItem[];
-  hasilKarya: HasilKaryaItem[];
-  prosesKerja: ProsesKerjaItem[];
-  kontak: KontakData;
-  sosialMedia: SosialMediaItem[];
-  mediaLibrary: MediaItem[];
-  background: BackgroundData;
-  appearance: AppearanceData;
-  motion: MotionData;
+export interface SiteData {
+  name: string;
+  colors: SiteColors;
+  bg: BgConfig;
+  secs: SecsBgConfig;
+  hero: HeroConfig;
+  intro: string;
+  workTitle: string;
+  works: WorkItem[];
+  about: string;
+  cv: CvConfig;
+  process: ProcessItem[];
+  contact: ContactConfig;
+  socials: SocialItem[];
+  credit: string;
 }

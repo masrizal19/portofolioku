@@ -1,14 +1,29 @@
-// ====================================================================
-// CENTRALIZED FRONTEND API SERVICE
-// Connects exclusively to the external PHP production REST API
-// Handles timeouts, network errors, authorization codes, and validations.
-// ====================================================================
+import { ProcessItem, SiteData, SocialItem, WorkItem } from '../types';
 
-export const API_BASE_URL = import.meta.env.VITE_PORTFOLIO_API_URL || 'https://api-portofolio.mkverse.my.id';
+export const API_BASE =
+  import.meta.env.VITE_API_BASE_URL ||
+  import.meta.env.VITE_PORTFOLIO_API_URL ||
+  'https://api-portofolio.mkverse.my.id';
+
+const TOKEN_STORAGE_KEY = 'admin_bearer_token';
+const DEFAULT_TIMEOUT = 20000;
+const CHUNK_THRESHOLD = 5 * 1024 * 1024; // 5 MB
+const CHUNK_SIZE = 2 * 1024 * 1024; // 2 MB
+
+let memoryToken: string | null = null;
 
 export interface APIErrorDetails {
   message: string;
-  type: 'validation' | 'authentication' | 'authorization' | 'network' | 'server' | 'timeout' | 'invalid-json' | 'empty' | 'unknown';
+  type:
+    | 'validation'
+    | 'authentication'
+    | 'authorization'
+    | 'not-found'
+    | 'network'
+    | 'server'
+    | 'timeout'
+    | 'invalid-json'
+    | 'unknown';
   statusCode?: number;
   errors?: any[];
 }
@@ -24,243 +39,498 @@ export class APIError extends Error {
   }
 }
 
+export function getBearerToken(): string | null {
+  if (memoryToken) return memoryToken;
+  try {
+    const stored = sessionStorage.getItem(TOKEN_STORAGE_KEY);
+    if (stored) memoryToken = stored;
+    return stored;
+  } catch {
+    return memoryToken;
+  }
+}
+
+export function setBearerToken(token: string): void {
+  memoryToken = token;
+  try {
+    sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
+  } catch {
+    // Ignore storage quota / privacy mode errors; memoryToken still works
+  }
+}
+
+export function clearBearerToken(): void {
+  memoryToken = null;
+  try {
+    sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function resolveMediaUrl(url?: string | null): string {
+  if (!url) return '';
+  const trimmed = String(url).trim();
+  if (!trimmed) return '';
+  if (
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('blob:')
+  ) {
+    return trimmed;
+  }
+  if (trimmed.startsWith('/')) {
+    return `${API_BASE}${trimmed}`;
+  }
+  return `${API_BASE}/${trimmed}`;
+}
+
+export function isSafeHref(url?: string | null): boolean {
+  if (!url) return false;
+  const trimmed = String(url).trim();
+  if (!trimmed || trimmed === '#') return true;
+  if (trimmed.startsWith('#') || trimmed.startsWith('/')) return true;
+  const lower = trimmed.toLowerCase();
+  return (
+    lower.startsWith('https://') ||
+    lower.startsWith('http://') ||
+    lower.startsWith('mailto:') ||
+    lower.startsWith('tel:')
+  );
+}
+
 interface RequestOptions extends RequestInit {
   timeout?: number;
   skipAuth?: boolean;
 }
 
-const DEFAULT_TIMEOUT = 15000; // 15 seconds
-
-/**
- * Securely retrieves the token from localStorage
- */
-export function getStoredToken(): string | null {
-  return localStorage.getItem('admin_session_token');
-}
-
-/**
- * Securely saves the admin session token
- */
-export function setStoredToken(token: string): void {
-  localStorage.setItem('admin_session_token', token);
-}
-
-/**
- * Clears the stored admin session token
- */
-export function clearStoredToken(): void {
-  localStorage.removeItem('admin_session_token');
-}
-
-/**
- * Performs the low-level fetch request with timeout, abort capabilities, and advanced error handling
- */
-async function request(endpoint: string, options: RequestOptions = {}): Promise<any> {
+async function request<T = any>(endpoint: string, options: RequestOptions = {}): Promise<T> {
   const { timeout = DEFAULT_TIMEOUT, skipAuth = false, ...fetchOptions } = options;
+  const url = endpoint.startsWith('http') ? endpoint : `${API_BASE}${endpoint}`;
 
-  // Build final URL
-  const url = endpoint.startsWith('http') ? endpoint : `${API_BASE_URL}${endpoint}`;
-
-  // Build headers
   const headers = new Headers(fetchOptions.headers || {});
   if (!headers.has('Accept')) {
     headers.set('Accept', 'application/json');
   }
 
-  // Include credentials for sessions/HttpOnly cookies
-  fetchOptions.credentials = 'include';
-
-  // Attach token if present and not skipped
   if (!skipAuth) {
-    const token = getStoredToken();
+    const token = getBearerToken();
     if (token) {
       headers.set('Authorization', `Bearer ${token}`);
     }
   }
 
-  // Set Content-Type automatically if not uploading files (multipart/form-data browser handles bounds)
   const isMultipart = fetchOptions.body instanceof FormData;
-  if (!isMultipart && !headers.has('Content-Type') && fetchOptions.body) {
+  if (!isMultipart && fetchOptions.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
 
   fetchOptions.headers = headers;
 
-  // Setup timeout abort controller
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => {
-    controller.abort();
-  }, timeout);
-
+  const timeoutId = setTimeout(() => controller.abort(), timeout);
   fetchOptions.signal = controller.signal;
 
   try {
     const response = await fetch(url, fetchOptions);
     clearTimeout(timeoutId);
 
-    // Read response text to handle invalid JSON response or status codes
     const responseText = await response.text();
-    
-    let parsedData: any = null;
-    try {
-      if (responseText.trim()) {
-        parsedData = JSON.parse(responseText);
-      }
-    } catch (jsonErr) {
-      // Handles invalid JSON response (e.g. server returning PHP warnings/errors in HTML)
-      if (response.status >= 500) {
+    let parsed: any = null;
+    if (responseText.trim()) {
+      try {
+        parsed = JSON.parse(responseText);
+      } catch {
+        if (response.status >= 500) {
+          throw new APIError({
+            message: 'Server mengalami gangguan internal (HTTP ' + response.status + ').',
+            type: 'server',
+            statusCode: response.status,
+          });
+        }
         throw new APIError({
-          message: 'Server mengalami kendala internal dan tidak mengembalikan format JSON yang valid.',
-          type: 'server',
-          statusCode: response.status
+          message: 'Format respons server tidak valid (bukan JSON).',
+          type: 'invalid-json',
+          statusCode: response.status,
         });
       }
-      throw new APIError({
-        message: 'Gagal membaca format response dari server (Invalid JSON).',
-        type: 'invalid-json',
-        statusCode: response.status
-      });
     }
 
-    // Handle standard HTTP error codes
     if (!response.ok) {
-      const serverMessage = parsedData?.message || `Terjadi kesalahan (HTTP ${response.status})`;
-      const serverErrors = parsedData?.errors || [];
+      const msg = parsed?.message || `Terjadi kesalahan (HTTP ${response.status})`;
+      const errs = Array.isArray(parsed?.errors) ? parsed.errors : [];
 
       if (response.status === 401) {
+        if (!skipAuth) clearBearerToken();
         throw new APIError({
-          message: 'Sesi masuk Anda telah berakhir atau belum terautentikasi (Unauthorized). Silakan masuk kembali.',
+          message: parsed?.message || 'Sesi tidak valid atau telah berakhir.',
           type: 'authentication',
-          statusCode: 401
+          statusCode: 401,
+          errors: errs,
         });
       }
-
       if (response.status === 403) {
         throw new APIError({
-          message: 'Anda tidak memiliki hak akses untuk melakukan aksi ini (Forbidden).',
+          message: parsed?.message || 'Akses ditolak (Forbidden).',
           type: 'authorization',
-          statusCode: 403
+          statusCode: 403,
+          errors: errs,
         });
       }
-
+      if (response.status === 404) {
+        throw new APIError({
+          message: parsed?.message || 'Endpoint atau data tidak ditemukan (404).',
+          type: 'not-found',
+          statusCode: 404,
+          errors: errs,
+        });
+      }
       if (response.status === 422) {
         throw new APIError({
-          message: serverMessage || 'Validasi data gagal. Harap periksa kembali isian form Anda.',
+          message: msg,
           type: 'validation',
           statusCode: 422,
-          errors: serverErrors
+          errors: errs,
         });
       }
-
       if (response.status >= 500) {
         throw new APIError({
-          message: serverMessage || 'Server sedang mengalami kendala teknis (Internal Server Error).',
+          message: msg,
           type: 'server',
-          statusCode: response.status
+          statusCode: response.status,
+          errors: errs,
         });
       }
 
       throw new APIError({
-        message: serverMessage,
+        message: msg,
         type: 'unknown',
         statusCode: response.status,
-        errors: serverErrors
+        errors: errs,
       });
     }
 
-    // Success responses (typically status 200, 201, 204)
-    // Validate custom API response standard format
-    const isSuccess = parsedData?.success !== false; // if success key is omitted or true, treat as success
-    if (!isSuccess) {
+    if (parsed && parsed.success === false) {
       throw new APIError({
-        message: parsedData?.message || 'Terjadi kesalahan sistem saat memproses permintaan.',
+        message: parsed.message || 'Permintaan gagal diproses oleh server.',
         type: 'unknown',
         statusCode: response.status,
-        errors: parsedData?.errors || []
+        errors: Array.isArray(parsed.errors) ? parsed.errors : [],
       });
     }
 
-    // Check if data is empty/null where data is expected
-    // Note: Some API endpoints might return empty arrays or empty objects on empty lists, which is fine.
-    // If the entire payload is empty or returns null when we expected success, raise warning
-    if (parsedData === null || (parsedData.success && parsedData.data === null)) {
-      throw new APIError({
-        message: 'Data kosong (Empty Data) diterima dari server.',
-        type: 'empty',
-        statusCode: response.status
-      });
-    }
-
-    return parsedData;
-
+    return parsed as T;
   } catch (err: any) {
     clearTimeout(timeoutId);
-
-    if (err instanceof APIError) {
-      throw err;
-    }
-
-    // Abort controller timeout check
-    if (err.name === 'AbortError') {
+    if (err instanceof APIError) throw err;
+    if (err?.name === 'AbortError') {
       throw new APIError({
-        message: 'Koneksi ke server terputus karena melebihi batas waktu (Timeout). Harap periksa koneksi internet Anda.',
-        type: 'timeout'
+        message: 'Waktu koneksi ke server habis (Timeout).',
+        type: 'timeout',
       });
     }
-
-    // Network disconnection checks
     throw new APIError({
-      message: 'Gagal terhubung dengan server backend. Periksa jaringan internet Anda atau pastikan server aktif.',
-      type: 'network'
+      message: 'Gagal terhubung ke server API backend.',
+      type: 'network',
     });
   }
 }
 
+export interface UploadedMediaResult {
+  id: number | string | null;
+  url: string;
+  name?: string;
+  mime_type?: string;
+  size?: number;
+}
+
 export const api = {
-  get: (endpoint: string, options?: RequestOptions) => 
-    request(endpoint, { ...options, method: 'GET' }),
+  get: <T = any>(endpoint: string, options?: RequestOptions) =>
+    request<T>(endpoint, { ...options, method: 'GET' }),
 
-  post: (endpoint: string, body?: any, options?: RequestOptions) => 
-    request(endpoint, { 
-      ...options, 
-      method: 'POST', 
-      body: body instanceof FormData ? body : JSON.stringify(body) 
+  post: <T = any>(endpoint: string, body?: any, options?: RequestOptions) =>
+    request<T>(endpoint, {
+      ...options,
+      method: 'POST',
+      body: body instanceof FormData ? body : body !== undefined ? JSON.stringify(body) : undefined,
     }),
 
-  put: (endpoint: string, body?: any, options?: RequestOptions) => 
-    request(endpoint, { 
-      ...options, 
-      method: 'PUT', 
-      body: body instanceof FormData ? body : JSON.stringify(body) 
+  put: <T = any>(endpoint: string, body?: any, options?: RequestOptions) =>
+    request<T>(endpoint, {
+      ...options,
+      method: 'PUT',
+      body: body instanceof FormData ? body : body !== undefined ? JSON.stringify(body) : undefined,
     }),
 
-  patch: (endpoint: string, body?: any, options?: RequestOptions) => 
-    request(endpoint, { 
-      ...options, 
-      method: 'PATCH', 
-      body: body instanceof FormData ? body : JSON.stringify(body) 
+  patch: <T = any>(endpoint: string, body?: any, options?: RequestOptions) =>
+    request<T>(endpoint, {
+      ...options,
+      method: 'PATCH',
+      body: body instanceof FormData ? body : body !== undefined ? JSON.stringify(body) : undefined,
     }),
 
-  delete: (endpoint: string, options?: RequestOptions) => 
-    request(endpoint, { ...options, method: 'DELETE' }),
+  delete: <T = any>(endpoint: string, options?: RequestOptions) =>
+    request<T>(endpoint, { ...options, method: 'DELETE' }),
 
-  /**
-   * Safe check for external api health check
-   */
-  async checkHealth(): Promise<{ success: boolean; database: boolean; message: string }> {
+  // ---------- PUBLIC ----------
+  async getSite() {
+    return this.get<{ success: boolean; data: any }>('/api/site', { skipAuth: true, timeout: 12000 });
+  },
+
+  async checkHealth(): Promise<{ success: boolean; database?: boolean; message: string; data?: any }> {
     try {
-      const res = await this.get('/api/health', { timeout: 5000 });
+      const res = await this.get<any>('/api/health', { timeout: 7000 });
       return {
-        success: res.success,
-        database: res.data?.database ?? false,
-        message: res.message || 'API is healthy'
+        success: Boolean(res?.success),
+        database: res?.data?.database ?? res?.database ?? true,
+        message: res?.message || 'Backend Connected',
+        data: res?.data,
       };
-    } catch (e: any) {
+    } catch (err: any) {
       return {
         success: false,
         database: false,
-        message: e.message || 'Gagal terhubung ke API'
+        message: err?.message || 'Backend Connection Error',
       };
     }
-  }
+  },
+
+  // ---------- AUTH ----------
+  async login(username: string, password: string) {
+    const res = await this.post<{ success: boolean; message?: string; data?: { token?: string; user?: any } }>(
+      '/api/auth/login',
+      { username, password },
+      { skipAuth: true }
+    );
+    const token = res?.data?.token;
+    if (res?.success && token) {
+      setBearerToken(token);
+    }
+    return res;
+  },
+
+  async me() {
+    return this.get<{ success: boolean; data?: any }>('/api/auth/me', { timeout: 8000 });
+  },
+
+  async logout() {
+    try {
+      await this.post('/api/auth/logout');
+    } finally {
+      clearBearerToken();
+    }
+  },
+
+  async changePassword(old_password: string, new_password: string) {
+    return this.post<{ success: boolean; message?: string }>('/api/auth/password', {
+      old_password,
+      new_password,
+    });
+  },
+
+  // ---------- SETTINGS ----------
+  async saveSettings(data: SiteData) {
+    const payload = {
+      name: data.name,
+      colors: data.colors,
+      hero: {
+        ...data.hero,
+        photo: data.hero.photo_url || data.hero.photo || '',
+        photo_url: data.hero.photo_url || data.hero.photo || '',
+        photo_id: data.hero.photo_id ?? null,
+      },
+      intro: data.intro,
+      workTitle: data.workTitle,
+      about: data.about,
+      cv: {
+        label: data.cv.label,
+        file: data.cv.url || data.cv.file || '',
+        url: data.cv.url || data.cv.file || '',
+        media_id: data.cv.media_id ?? null,
+      },
+      contact: data.contact,
+      credit: data.credit,
+      bg: {
+        ...data.bg,
+        file: data.bg.url || data.bg.file || '',
+        url: data.bg.url || data.bg.file || '',
+      },
+      secs: Object.fromEntries(
+        Object.entries(data.secs).map(([k, bg]) => [
+          k,
+          {
+            ...bg,
+            file: bg.url || bg.file || '',
+            url: bg.url || bg.file || '',
+          },
+        ])
+      ),
+    };
+    return this.put<{ success: boolean; message?: string; data?: any }>('/api/settings', payload);
+  },
+
+  // ---------- WORKS ----------
+  async getWorks() {
+    return this.get<{ success: boolean; data: WorkItem[] }>('/api/works');
+  },
+
+  async createWork(work: WorkItem) {
+    const payload = {
+      title: work.title,
+      desc: work.desc,
+      long: work.long,
+      cover: work.cover_url || work.cover || '',
+      cover_url: work.cover_url || work.cover || '',
+      cover_id: work.cover_id ?? null,
+      video: work.video_url || work.video || '',
+      video_url: work.video_url || work.video || '',
+      video_id: work.video_id ?? null,
+      site: work.site_url || work.site || '',
+      site_url: work.site_url || work.site || '',
+      link: work.link_url || work.link || '',
+      link_url: work.link_url || work.link || '',
+      linkLabel: work.link_label || work.linkLabel || 'Buka tautan',
+      link_label: work.link_label || work.linkLabel || 'Buka tautan',
+      color: work.color || '#23242c',
+      ratio: work.ratio || '4/5',
+      is_published: work.is_published !== false,
+    };
+    return this.post<{ success: boolean; data: any }>('/api/works', payload);
+  },
+
+  async updateWork(id: number | string, work: WorkItem) {
+    const payload = {
+      title: work.title,
+      desc: work.desc,
+      long: work.long,
+      cover: work.cover_url || work.cover || '',
+      cover_url: work.cover_url || work.cover || '',
+      cover_id: work.cover_id ?? null,
+      video: work.video_url || work.video || '',
+      video_url: work.video_url || work.video || '',
+      video_id: work.video_id ?? null,
+      site: work.site_url || work.site || '',
+      site_url: work.site_url || work.site || '',
+      link: work.link_url || work.link || '',
+      link_url: work.link_url || work.link || '',
+      linkLabel: work.link_label || work.linkLabel || 'Buka tautan',
+      link_label: work.link_label || work.linkLabel || 'Buka tautan',
+      color: work.color || '#23242c',
+      ratio: work.ratio || '4/5',
+      is_published: work.is_published !== false,
+    };
+    return this.put<{ success: boolean; data: any }>(`/api/works/${id}`, payload);
+  },
+
+  async deleteWork(id: number | string) {
+    return this.delete<{ success: boolean; message?: string }>(`/api/works/${id}`);
+  },
+
+  async reorderWorks(ids: Array<number | string>) {
+    return this.post<{ success: boolean; message?: string }>('/api/works/reorder', { ids });
+  },
+
+  // ---------- PROCESS & SOCIALS ----------
+  async saveProcess(items: ProcessItem[]) {
+    const normalized = items.map((item) => ({
+      id: item.id,
+      title: item.title || item.t || '',
+      t: item.title || item.t || '',
+      description: item.description || item.d || '',
+      d: item.description || item.d || '',
+    }));
+    return this.put<{ success: boolean; data?: any }>('/api/process', { items: normalized });
+  },
+
+  async saveSocials(items: SocialItem[]) {
+    const normalized = items.map((item) => ({
+      id: item.id,
+      name: item.name || item.n || '',
+      n: item.name || item.n || '',
+      handle: item.handle || item.h || '',
+      h: item.handle || item.h || '',
+      url: item.url || item.u || '',
+      u: item.url || item.u || '',
+    }));
+    return this.put<{ success: boolean; data?: any }>('/api/socials', { items: normalized });
+  },
+
+  // ---------- MEDIA UPLOAD (Direct <= 5MB, Chunked > 5MB) ----------
+  async uploadMedia(file: File, onProgress?: (pct: number) => void): Promise<UploadedMediaResult> {
+    if (file.size <= CHUNK_THRESHOLD) {
+      onProgress?.(20);
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await this.post<{ success: boolean; data: any }>('/api/media', fd, { timeout: 60000 });
+      onProgress?.(100);
+      return {
+        id: res?.data?.id ?? null,
+        url: res?.data?.url ?? '',
+        name: res?.data?.name ?? file.name,
+        mime_type: res?.data?.mime_type ?? file.type,
+        size: res?.data?.size ?? file.size,
+      };
+    }
+
+    // Chunked upload for files > 5MB
+    const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
+    const uploadId =
+      typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
+    let fieldName: 'chunk' | 'file' = 'chunk';
+
+    for (let i = 0; i < totalChunks; i++) {
+      const start = i * CHUNK_SIZE;
+      const end = Math.min(file.size, start + CHUNK_SIZE);
+      const slice = file.slice(start, end);
+
+      const buildFormData = (key: 'chunk' | 'file') => {
+        const fd = new FormData();
+        fd.append('upload_id', uploadId);
+        fd.append('chunk_index', String(i));
+        fd.append('total_chunks', String(totalChunks));
+        fd.append('filename', file.name);
+        fd.append('mime_type', file.type || 'application/octet-stream');
+        fd.append('total_size', String(file.size));
+        fd.append(key, slice, file.name);
+        return fd;
+      };
+
+      try {
+        await this.post('/api/media/chunk', buildFormData(fieldName), { timeout: 60000 });
+      } catch (err: any) {
+        if (i === 0 && fieldName === 'chunk' && (err?.statusCode === 400 || err?.statusCode === 422)) {
+          fieldName = 'file';
+          await this.post('/api/media/chunk', buildFormData(fieldName), { timeout: 60000 });
+        } else {
+          throw err;
+        }
+      }
+
+      onProgress?.(Math.round(((i + 1) / totalChunks) * 90));
+    }
+
+    const completeRes = await this.post<{ success: boolean; data: any }>(
+      '/api/media/complete',
+      {
+        upload_id: uploadId,
+        filename: file.name,
+        mime_type: file.type || 'application/octet-stream',
+        total_chunks: totalChunks,
+        total_size: file.size,
+      },
+      { timeout: 60000 }
+    );
+
+    onProgress?.(100);
+    return {
+      id: completeRes?.data?.id ?? null,
+      url: completeRes?.data?.url ?? '',
+      name: completeRes?.data?.name ?? file.name,
+      mime_type: completeRes?.data?.mime_type ?? file.type,
+      size: completeRes?.data?.size ?? file.size,
+    };
+  },
 };

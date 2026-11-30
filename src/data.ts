@@ -1,370 +1,326 @@
-import { CMSData } from './types';
+import { BgConfig, ProcessItem, SiteData, SocialItem, WorkItem } from './types';
 
-export const INITIAL_CMS_DATA: CMSData = {
+export const createDefaultBg = (): BgConfig => ({
+  type: 'none',
+  c1: '#1b1c23',
+  c2: '#5a3cff',
+  angle: 135,
+  file: '',
+  url: '',
+  media_id: null,
+  dim: 35,
+  blur: 0,
+});
+
+export const COLOR_PRESETS: Array<{ label: string; colors: SiteData['colors'] }> = [
+  {
+    label: 'Bawaan (video)',
+    colors: { bg: '#1b1c23', bg2: '#23242c', ink: '#f6f6f8', coral: '#ff5f4a', mint: '#25d0a4', violet: '#5a3cff' },
+  },
+  {
+    label: 'Biru malam',
+    colors: { bg: '#0f1a2e', bg2: '#172540', ink: '#f2f6ff', coral: '#ff7a59', mint: '#3fe0c5', violet: '#3d7bff' },
+  },
+  {
+    label: 'Hutan',
+    colors: { bg: '#14201a', bg2: '#1c2c24', ink: '#f3f7f2', coral: '#ff8a5b', mint: '#7ee081', violet: '#7a5cff' },
+  },
+];
+
+export const DEFAULT_SITE_DATA: SiteData = {
+  name: 'Alya Pratama',
+  colors: {
+    bg: '#1b1c23',
+    bg2: '#23242c',
+    ink: '#f6f6f8',
+    coral: '#ff5f4a',
+    mint: '#25d0a4',
+    violet: '#5a3cff',
+  },
+  bg: createDefaultBg(),
+  secs: {
+    hero: createDefaultBg(),
+    intro: createDefaultBg(),
+    work: createDefaultBg(),
+    about: createDefaultBg(),
+    process: createDefaultBg(),
+    contact: createDefaultBg(),
+  },
   hero: {
-    nama: 'Alya Pratama',
-    namaPendek: 'AYA',
-    kalimatPembuka: 'Halo, saya Alya Pratama alias AYA',
-    headlineUtama: 'Creative',
-    headlineKedua: 'Designer',
-    visualText: 'Visual',
-    fotoProfile: '', // Empty means using standard SVG portrait as default
-    statistikPengalaman: 5,
-    statistikJumlahProject: 60,
-    badges: [
-      {
-        id: 'b1',
-        nama: 'Brand Designer',
-        warnaBackground: 'mint',
-        warnaText: '#1b1c23',
-        posisi: 1,
-        visibility: true,
-      },
-      {
-        id: 'b2',
-        nama: 'Product Designer',
-        warnaBackground: 'coral',
-        warnaText: '#1b1c23',
-        posisi: 2,
-        visibility: true,
-      },
-      {
-        id: 'b3',
-        nama: 'UI/UX Designer',
-        warnaBackground: 'violet',
-        warnaText: '#1b1c23',
-        posisi: 3,
-        visibility: true,
-      },
+    hello: 'Halo, saya *Alya Pratama* alias *AYA*',
+    role1: 'Creative',
+    cond: 'Visual',
+    role2: 'Designer',
+    pills: ['Brand Designer', 'Product Designer', 'UI/UX Designer'],
+    stats: [
+      { n: 5, suffix: '', label: 'tahun pengalaman' },
+      { n: 60, suffix: '+', label: 'proyek selesai' },
     ],
-    heroBackground: {
-      image: null,
-      positionX: 50,
-      positionY: 50,
-      scale: 100,
-      opacity: 40,
-      brightness: 100,
-      contrast: 100,
-      blur: 0,
-      overlayOpacity: 30,
-      overlayColor: '#1b1c23',
-    },
+    photo: '',
+    photo_url: '',
+    photo_id: null,
   },
-  profile: {
-    nama: 'Alya Pratama',
-    deskripsi: 'Saya membuat antarmuka yang tidak konvensional namun fungsional dan enak dipakai, untuk mobile dan web.',
-    bio: 'Desainer produk yang senang merancang pengalaman digital yang terasa sederhana dan hidup. Dengan latar belakang desain grafis dan riset pengguna, saya menerjemahkan ide menjadi antarmuka yang intuitif dan indah dipakai. Pendekatan saya berakar pada empati, ketelitian pada detail, dan komitmen untuk terus belajar.',
-    fotoProfil: '',
-    cvSummary: 'Desainer Visual & Produk dengan 5+ tahun pengalaman dalam membangun aplikasi mobile, sistem informasi, dan brand digital.',
-    highlights: [
-      'Senior Product Designer — Creative Studio (2023 - Sekarang)',
-      'UI/UX Designer — Digital Agency (2021 - 2023)',
-      'Visual Designer — Freelance & Open Source (2019 - 2021)',
-    ],
-    informasiProfesional: [
-      { key: 'Keahlian', value: 'Figma, UI Animation, Design Systems, User Research, Mobile App Design' },
-      { key: 'Bahasa', value: 'Bahasa Indonesia (Native), English (Professional)' },
-      { key: 'Lokasi', value: 'Jakarta, Indonesia (Available for Remote/Hybrid)' },
-    ],
+  intro:
+    'Saya membuat antarmuka yang *tidak konvensional* namun fungsional dan enak dipakai, untuk mobile dan web.',
+  workTitle: 'Karya',
+  works: [
+    {
+      id: 'default-1',
+      title: 'Kopi Senja App',
+      desc: '',
+      long: '',
+      cover: '',
+      cover_url: '',
+      cover_id: null,
+      video: '',
+      video_url: '',
+      video_id: null,
+      site: '',
+      site_url: '',
+      link: '',
+      link_url: '',
+      linkLabel: 'Buka tautan',
+      link_label: 'Buka tautan',
+      color: '#5ed81a',
+      ratio: '4/5',
+      is_published: true,
+    },
+    {
+      id: 'default-2',
+      title: 'Portal Iklim',
+      desc: '',
+      long: '',
+      cover: '',
+      cover_url: '',
+      cover_id: null,
+      video: '',
+      video_url: '',
+      video_id: null,
+      site: '',
+      site_url: '',
+      link: '',
+      link_url: '',
+      linkLabel: 'Buka tautan',
+      link_label: 'Buka tautan',
+      color: '#6b5d1a',
+      ratio: '1/1',
+      is_published: true,
+    },
+    {
+      id: 'default-3',
+      title: 'Rumah Denim',
+      desc: '',
+      long: '',
+      cover: '',
+      cover_url: '',
+      cover_id: null,
+      video: '',
+      video_url: '',
+      video_id: null,
+      site: '',
+      site_url: '',
+      link: '',
+      link_url: '',
+      linkLabel: 'Buka tautan',
+      link_label: 'Buka tautan',
+      color: '#a9d6ec',
+      ratio: '1/1',
+      is_published: true,
+    },
+    {
+      id: 'default-4',
+      title: 'Kelas Pintar',
+      desc: '',
+      long: '',
+      cover: '',
+      cover_url: '',
+      cover_id: null,
+      video: '',
+      video_url: '',
+      video_id: null,
+      site: '',
+      site_url: '',
+      link: '',
+      link_url: '',
+      linkLabel: 'Buka tautan',
+      link_label: 'Buka tautan',
+      color: '#8fb0cf',
+      ratio: '4/5',
+      is_published: true,
+    },
+  ],
+  about:
+    'Desainer produk yang senang merancang pengalaman digital yang terasa sederhana dan hidup. Dengan latar belakang desain grafis dan riset pengguna, saya menerjemahkan ide menjadi antarmuka yang intuitif dan indah dipakai. Pendekatan saya berakar pada *empati,* *ketelitian pada detail,* dan *komitmen untuk terus belajar.*',
+  cv: {
+    label: 'Unduh CV',
+    file: '',
+    url: '',
+    media_id: null,
   },
-  skills: [
-    {
-      id: 's1',
-      nama: 'Figma & Design Systems',
-      kategori: 'Design',
-      level: 95,
-      icon: 'Palette',
-      deskripsi: 'Merancang komponen reusable, variable, auto-layout, dan library berskala besar.',
-      urutan: 1,
-      status: 'PUBLISHED',
-    },
-    {
-      id: 's2',
-      nama: 'UI Animation',
-      kategori: 'Design',
-      level: 88,
-      icon: 'Activity',
-      deskripsi: 'Membuat animasi transisi mikro dan prototype interaktif berpresisi tinggi.',
-      urutan: 2,
-      status: 'PUBLISHED',
-    },
-    {
-      id: 's3',
-      nama: 'User Research & Wireframing',
-      kategori: 'Research',
-      level: 82,
-      icon: 'Search',
-      deskripsi: 'Melakukan wawancara pengguna, usability testing, dan pemetaan alur pengguna.',
-      urutan: 3,
-      status: 'PUBLISHED',
-    },
-    {
-      id: 's4',
-      nama: 'React & Tailwind CSS',
-      kategori: 'Development',
-      level: 78,
-      icon: 'Code2',
-      deskripsi: 'Mengimplementasikan UI design ke dalam baris kode frontend modern yang responsif.',
-      urutan: 4,
-      status: 'PUBLISHED',
-    },
+  process: [
+    { id: 1, t: 'Pahami', title: 'Pahami', d: 'Riset pengguna / Wawancara mendalam', description: 'Riset pengguna / Wawancara mendalam' },
+    { id: 2, t: 'Rumuskan', title: 'Rumuskan', d: 'User story / Alur pengguna', description: 'User story / Alur pengguna' },
+    { id: 3, t: 'Rancang', title: 'Rancang', d: 'Panduan gaya / Wireframe & prototipe', description: 'Panduan gaya / Wireframe & prototipe' },
+    { id: 4, t: 'Serahkan', title: 'Serahkan', d: 'Handoff ke developer / Uji kegunaan', description: 'Handoff ke developer / Uji kegunaan' },
   ],
-  portfolio: [
-    {
-      id: 'p1',
-      judul: 'Kopi Senja App',
-      slug: 'kopi-senja-app',
-      kategori: 'Mobile App',
-      thumbnail: 'green-phone', // special layout tag
-      cover: 'green-phone',
-      gallery: [],
-      deskripsi: 'Proyek Kopi Senja App berfokus pada perancangan sistem visual, pengalaman pengguna yang intuitif, serta arsitektur antarmuka modern yang fungsional.',
-      client: 'Kopi Senja Co.',
-      tahun: 2024,
-      role: 'Lead Visual & UI/UX Designer',
-      tools: ['Figma', 'Prototyping', 'Design System'],
-      projectURL: 'https://kopisenja.example.com',
-      prototypeURL: 'https://figma.example.com/kopi-senja',
-      status: 'PUBLISHED',
-      urutan: 1,
-    },
-    {
-      id: 'p2',
-      judul: 'Rumah Denim',
-      slug: 'rumah-denim',
-      kategori: 'E-Commerce Website',
-      thumbnail: 'blue-layers',
-      cover: 'blue-layers',
-      gallery: [],
-      deskripsi: 'Website e-commerce premium untuk produk denim berkualitas tinggi, mengedepankan editorial visual yang estetik dan minimalis.',
-      client: 'Rumah Denim Inc.',
-      tahun: 2023,
-      role: 'UI Designer & Brand Strategy',
-      tools: ['Figma', 'UI Animation', 'Tailwind CSS'],
-      projectURL: 'https://rumahdenim.example.com',
-      prototypeURL: '',
-      status: 'PUBLISHED',
-      urutan: 2,
-    },
-    {
-      id: 'p3',
-      judul: 'Portal Iklim Daerah',
-      slug: 'portal-iklim-daerah',
-      kategori: 'Sistem Informasi',
-      thumbnail: 'gold-charts',
-      cover: 'gold-charts',
-      gallery: [],
-      deskripsi: 'Sistem informasi pemantauan iklim, kualitas udara, dan kelestarian lingkungan hidup regional secara real-time dan interaktif.',
-      client: 'Badan Lingkungan Hidup',
-      tahun: 2024,
-      role: 'Lead Dashboard & UI Designer',
-      tools: ['Data Visualization', 'Figma', 'React'],
-      projectURL: 'https://iklim.example.org',
-      prototypeURL: '',
-      status: 'PUBLISHED',
-      urutan: 3,
-    },
-    {
-      id: 'p4',
-      judul: 'Kelas Pintar',
-      slug: 'kelas-pintar',
-      kategori: 'EdTech App',
-      thumbnail: 'blue-laptop',
-      cover: 'blue-laptop',
-      gallery: [],
-      deskripsi: 'Platform mobile pembelajaran interaktif untuk anak sekolah dengan gamifikasi dan visual learning yang menyenangkan.',
-      client: 'Yayasan Indonesia Pintar',
-      tahun: 2023,
-      role: 'Product Designer',
-      tools: ['User Research', 'Mobile Layout', 'Figma'],
-      projectURL: '',
-      prototypeURL: 'https://figma.example.com/kelas-pintar',
-      status: 'PUBLISHED',
-      urutan: 4,
-    },
-  ],
-  hasilKarya: [
-    {
-      id: 'k1',
-      judul: 'Senja Mountains Contour',
-      kategori: 'ilustrasi',
-      gambar: 'scenery-card', // matches the sunset card
-      deskripsi: 'Karya seni pemandangan gunung dengan gradasi warna langit senja yang menenangkan.',
-      tahun: 2024,
-      tools: 'Adobe Illustrator',
-      link: '',
-      urutan: 1,
-      status: 'PUBLISHED',
-    },
-    {
-      id: 'k2',
-      judul: 'Organic Geometry Pattern',
-      kategori: 'mockup',
-      gambar: 'contour-card', // matches card 2
-      deskripsi: 'Eksperimen pola geometris elips berlapis untuk desain packaging premium.',
-      tahun: 2023,
-      tools: 'Figma',
-      link: '',
-      urutan: 2,
-      status: 'PUBLISHED',
-    },
-    {
-      id: 'k3',
-      judul: 'Neon Phone Interface',
-      kategori: 'UI design',
-      gambar: 'phone-card', // matches card 1
-      deskripsi: 'Eksplorasi antarmuka ponsel bernuansa gradasi cerah neon dengan dark background.',
-      tahun: 2024,
-      tools: 'Figma, Spline',
-      link: '',
-      urutan: 3,
-      status: 'PUBLISHED',
-    },
-  ],
-  prosesKerja: [
-    {
-      id: 'pk1',
-      nomor: '01',
-      judul: 'Pahami',
-      deskripsi: 'Riset pengguna / Wawancara mendalam',
-      icon: 'HelpCircle',
-      urutan: 1,
-      status: 'PUBLISHED',
-    },
-    {
-      id: 'pk2',
-      nomor: '02',
-      judul: 'Rumuskan',
-      deskripsi: 'User story / Alur pengguna',
-      icon: 'Compass',
-      urutan: 2,
-      status: 'PUBLISHED',
-    },
-    {
-      id: 'pk3',
-      nomor: '03',
-      judul: 'Rancang',
-      deskripsi: 'Panduan gaya / Wireframe & prototipe',
-      icon: 'Layers',
-      urutan: 3,
-      status: 'PUBLISHED',
-    },
-    {
-      id: 'pk4',
-      nomor: '04',
-      judul: 'Serahkan',
-      deskripsi: 'Handoff ke developer / Uji kegunaan',
-      icon: 'CheckCircle2',
-      urutan: 4,
-      status: 'PUBLISHED',
-    },
-  ],
-  kontak: {
+  contact: {
+    eyebrow: 'Butuh desainer?',
+    title: 'Ayo bekerja sama.',
+    b1: 'Kirim pesan',
+    u1: 'mailto:halo@namakamu.com',
+    b2: 'Diskusi proyek',
+    u2: 'https://wa.me/6281200000000',
     email: 'halo@namakamu.com',
-    telepon: '+62 812-0000-0000',
-    whatsapp: '6281200000000',
-    ctaUtama: 'Kirim pesan',
-    ctaKedua: 'Diskusi proyek',
-    teksKontak: 'Ayo bekerja sama.',
+    phone: '+62 812-0000-0000',
   },
-  sosialMedia: [
-    {
-      id: 'sm1',
-      nama: 'Instagram',
-      username: '@namakamu',
-      URL: 'https://instagram.com',
-      icon: 'instagram',
-      urutan: 1,
-      visibility: true,
-    },
-    {
-      id: 'sm2',
-      nama: 'LinkedIn',
-      username: '/in/namakamu',
-      URL: 'https://linkedin.com',
-      icon: 'linkedin',
-      urutan: 2,
-      visibility: true,
-    },
-    {
-      id: 'sm3',
-      nama: 'Behance',
-      username: '/namakamu',
-      URL: 'https://behance.net',
-      icon: 'behance',
-      urutan: 3,
-      visibility: true,
-    },
-    {
-      id: 'sm4',
-      nama: 'Dribbble',
-      username: '/namakamu',
-      URL: 'https://dribbble.com',
-      icon: 'dribbble',
-      urutan: 4,
-      visibility: true,
-    },
+  socials: [
+    { id: 1, n: 'Instagram', name: 'Instagram', h: '@namakamu', handle: '@namakamu', u: '', url: '' },
+    { id: 2, n: 'LinkedIn', name: 'LinkedIn', h: '/in/namakamu', handle: '/in/namakamu', u: '', url: '' },
+    { id: 3, n: 'Behance', name: 'Behance', h: '/namakamu', handle: '/namakamu', u: '', url: '' },
+    { id: 4, n: 'Dribbble', name: 'Dribbble', h: '/namakamu', handle: '/namakamu', u: '', url: '' },
   ],
-  mediaLibrary: [
-    {
-      id: 'ml1',
-      name: 'avatar_alya.png',
-      type: 'image/png',
-      size: 142000,
-      uploadDate: '2026-09-21',
-      url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=400',
-      inUse: true,
-    },
-    {
-      id: 'ml2',
-      name: 'coffee_app_thumbnail.png',
-      type: 'image/png',
-      size: 423000,
-      uploadDate: '2026-09-20',
-      url: 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&q=80&w=400',
-      inUse: true,
-    },
-    {
-      id: 'ml3',
-      name: 'resume_alya_pratama.pdf',
-      type: 'application/pdf',
-      size: 1045000,
-      uploadDate: '2026-09-18',
-      url: '#',
-      inUse: true,
-    },
-  ],
-  background: {
-    type: 'solid',
-    solidColor: '#1b1c23',
-    gradientColors: '#1b1c23, #23242c',
-    image: '',
-    video: '',
-    position: 'center',
-    size: 'cover',
-    opacity: 100,
-    blur: 0,
-    brightness: 100,
-    contrast: 100,
-    overlay: 'rgba(27, 28, 35, 0.4)',
-  },
-  appearance: {
-    backgroundColor: '#1b1c23',
-    secondaryBackground: '#23242c',
-    textColor: '#f6f6f8',
-    mutedText: '#8e8f9b',
-    accentColor: '#25d0a4',
-    borderColor: '#3a3b45',
-    borderRadius: '12px',
-    typographyWeight: '300',
-  },
-  motion: {
-    enabled: true,
-    speed: 1,
-    revealIntensity: 1,
-    blurIntensity: 1,
-    parallaxIntensity: 1,
-    hoverMovement: 1,
-    pageTransition: 'fade',
-  },
+  credit: 'Dirancang & dikembangkan dengan ♥ oleh Alya Pratama\n© 2026 Hak cipta dilindungi.',
 };
+
+function normalizeBg(raw: any): BgConfig {
+  const def = createDefaultBg();
+  if (!raw || typeof raw !== 'object') return def;
+  const url = raw.url || raw.file || '';
+  return {
+    type: raw.type || def.type,
+    c1: raw.c1 || def.c1,
+    c2: raw.c2 || def.c2,
+    angle: raw.angle != null ? Number(raw.angle) : def.angle,
+    file: url,
+    url,
+    media_id: raw.media_id ?? null,
+    dim: raw.dim != null ? Number(raw.dim) : def.dim,
+    blur: raw.blur != null ? Number(raw.blur) : def.blur,
+  };
+}
+
+export function normalizeWork(raw: any): WorkItem {
+  const coverUrl = raw?.cover_url || raw?.cover || '';
+  const videoUrl = raw?.video_url || raw?.video || '';
+  const siteUrl = raw?.site_url || raw?.site || '';
+  const linkUrl = raw?.link_url || raw?.link || '';
+  const linkLabel = raw?.link_label || raw?.linkLabel || 'Buka tautan';
+  return {
+    id: raw?.id,
+    title: raw?.title ?? '',
+    desc: raw?.desc ?? raw?.description ?? '',
+    long: raw?.long ?? raw?.long_desc ?? raw?.long_description ?? '',
+    cover: coverUrl,
+    cover_url: coverUrl,
+    cover_id: raw?.cover_id ?? null,
+    video: videoUrl,
+    video_url: videoUrl,
+    video_id: raw?.video_id ?? null,
+    site: siteUrl,
+    site_url: siteUrl,
+    link: linkUrl,
+    link_url: linkUrl,
+    linkLabel,
+    link_label: linkLabel,
+    color: raw?.color || '#23242c',
+    ratio: raw?.ratio || '4/5',
+    is_published: raw?.is_published !== undefined ? Boolean(raw.is_published) : true,
+    sort_order: raw?.sort_order !== undefined ? Number(raw.sort_order) : undefined,
+  };
+}
+
+export function normalizeProcess(raw: any): ProcessItem {
+  const title = raw?.title ?? raw?.t ?? '';
+  const description = raw?.description ?? raw?.d ?? '';
+  return {
+    id: raw?.id,
+    t: title,
+    title,
+    d: description,
+    description,
+  };
+}
+
+export function normalizeSocial(raw: any): SocialItem {
+  const name = raw?.name ?? raw?.n ?? '';
+  const handle = raw?.handle ?? raw?.h ?? '';
+  const url = raw?.url ?? raw?.u ?? '';
+  return {
+    id: raw?.id,
+    n: name,
+    name,
+    h: handle,
+    handle,
+    u: url,
+    url,
+  };
+}
+
+export function normalizeSiteData(raw: any): SiteData {
+  if (!raw || typeof raw !== 'object') return structuredClone(DEFAULT_SITE_DATA);
+
+  const heroRaw = raw.hero || {};
+  const photoUrl = heroRaw.photo_url || heroRaw.photo || '';
+  const cvRaw = raw.cv || {};
+  const cvUrl = cvRaw.url || cvRaw.file || '';
+  const secsRaw = raw.secs || {};
+
+  return {
+    name: raw.name || DEFAULT_SITE_DATA.name,
+    colors: {
+      ...DEFAULT_SITE_DATA.colors,
+      ...(raw.colors || {}),
+    },
+    bg: normalizeBg(raw.bg),
+    secs: {
+      hero: normalizeBg(secsRaw.hero),
+      intro: normalizeBg(secsRaw.intro),
+      work: normalizeBg(secsRaw.work),
+      about: normalizeBg(secsRaw.about),
+      process: normalizeBg(secsRaw.process),
+      contact: normalizeBg(secsRaw.contact),
+    },
+    hero: {
+      hello: heroRaw.hello ?? DEFAULT_SITE_DATA.hero.hello,
+      role1: heroRaw.role1 ?? DEFAULT_SITE_DATA.hero.role1,
+      cond: heroRaw.cond ?? DEFAULT_SITE_DATA.hero.cond,
+      role2: heroRaw.role2 ?? DEFAULT_SITE_DATA.hero.role2,
+      pills: Array.isArray(heroRaw.pills)
+        ? [0, 1, 2].map((i) => heroRaw.pills[i] ?? '')
+        : [...DEFAULT_SITE_DATA.hero.pills],
+      stats: Array.isArray(heroRaw.stats) && heroRaw.stats.length >= 2
+        ? heroRaw.stats.slice(0, 2).map((s: any, idx: number) => ({
+            n: Number(s?.n ?? DEFAULT_SITE_DATA.hero.stats[idx].n),
+            suffix: s?.suffix ?? '',
+            label: s?.label ?? DEFAULT_SITE_DATA.hero.stats[idx].label,
+          }))
+        : structuredClone(DEFAULT_SITE_DATA.hero.stats),
+      photo: photoUrl,
+      photo_url: photoUrl,
+      photo_id: heroRaw.photo_id ?? null,
+    },
+    intro: raw.intro ?? DEFAULT_SITE_DATA.intro,
+    workTitle: raw.workTitle ?? raw.work_title ?? DEFAULT_SITE_DATA.workTitle,
+    works: Array.isArray(raw.works)
+      ? raw.works.map(normalizeWork)
+      : structuredClone(DEFAULT_SITE_DATA.works),
+    about: raw.about ?? DEFAULT_SITE_DATA.about,
+    cv: {
+      label: cvRaw.label ?? DEFAULT_SITE_DATA.cv.label,
+      file: cvUrl,
+      url: cvUrl,
+      media_id: cvRaw.media_id ?? null,
+    },
+    process: Array.isArray(raw.process)
+      ? raw.process.map(normalizeProcess)
+      : structuredClone(DEFAULT_SITE_DATA.process),
+    contact: {
+      ...DEFAULT_SITE_DATA.contact,
+      ...(raw.contact || {}),
+    },
+    socials: Array.isArray(raw.socials)
+      ? raw.socials.map(normalizeSocial)
+      : structuredClone(DEFAULT_SITE_DATA.socials),
+    credit: raw.credit ?? DEFAULT_SITE_DATA.credit,
+  };
+}
