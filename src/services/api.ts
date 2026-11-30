@@ -375,16 +375,20 @@ export const api = {
   },
 
   async createWork(work: WorkItem) {
+    const coverMediaId = work.cover_media_id ?? work.cover_id ?? null;
+    const videoMediaId = work.video_media_id ?? work.video_id ?? null;
     const payload = {
       title: work.title,
       desc: work.desc,
       long: work.long,
       cover: work.cover_url || work.cover || '',
       cover_url: work.cover_url || work.cover || '',
-      cover_id: work.cover_id ?? null,
+      cover_media_id: coverMediaId,
+      cover_id: coverMediaId,
       video: work.video_url || work.video || '',
       video_url: work.video_url || work.video || '',
-      video_id: work.video_id ?? null,
+      video_media_id: videoMediaId,
+      video_id: videoMediaId,
       site: work.site_url || work.site || '',
       site_url: work.site_url || work.site || '',
       link: work.link_url || work.link || '',
@@ -399,16 +403,20 @@ export const api = {
   },
 
   async updateWork(id: number | string, work: WorkItem) {
+    const coverMediaId = work.cover_media_id ?? work.cover_id ?? null;
+    const videoMediaId = work.video_media_id ?? work.video_id ?? null;
     const payload = {
       title: work.title,
       desc: work.desc,
       long: work.long,
       cover: work.cover_url || work.cover || '',
       cover_url: work.cover_url || work.cover || '',
-      cover_id: work.cover_id ?? null,
+      cover_media_id: coverMediaId,
+      cover_id: coverMediaId,
       video: work.video_url || work.video || '',
       video_url: work.video_url || work.video || '',
-      video_id: work.video_id ?? null,
+      video_media_id: videoMediaId,
+      video_id: videoMediaId,
       site: work.site_url || work.site || '',
       site_url: work.site_url || work.site || '',
       link: work.link_url || work.link || '',

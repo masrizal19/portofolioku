@@ -47,9 +47,11 @@ export interface WorkItem {
   cover?: string;
   cover_url?: string;
   cover_id?: number | string | null;
+  cover_media_id?: number | string | null;
   video?: string;
   video_url?: string;
   video_id?: number | string | null;
+  video_media_id?: number | string | null;
   site?: string;
   site_url?: string;
   link?: string;

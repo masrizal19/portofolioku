@@ -803,7 +803,7 @@ svg { display: block; }
 .adm-st.on { opacity: 1; }
 .adm-st.err { color: var(--coral); }
 
-.adm-btn {
+.adm-shell .adm-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -814,19 +814,19 @@ svg { display: block; }
   background: var(--ink);
   color: #14151a;
   font-size: .78rem;
-  font-weight: 500;
+  font-weight: 700;
   font-stretch: 120%;
   text-decoration: none;
   cursor: pointer;
   transition: transform .5s var(--ease), background .4s, color .4s, border-color .4s, opacity .3s;
 }
-.adm-btn:hover:not(:disabled) { transform: translateY(-2px); }
-.adm-btn:disabled { opacity: .55; cursor: not-allowed; }
-.adm-btn.o { background: transparent; color: var(--ink-2); border-color: var(--line); }
-.adm-btn.o:hover:not(:disabled) { border-color: var(--ink); color: var(--ink); }
-.adm-btn.m { background: var(--mint); border-color: var(--mint); color: #14151a; }
-.adm-btn.d { background: transparent; color: var(--coral); border-color: var(--coral); }
-.adm-btn.d:hover:not(:disabled) { background: var(--coral); color: #14151a; }
+.adm-shell .adm-btn:hover:not(:disabled) { transform: translateY(-2px); }
+.adm-shell .adm-btn:disabled { opacity: .55; cursor: not-allowed; }
+.adm-shell .adm-btn.o { background: transparent; color: var(--ink-2); border-color: var(--line); font-weight: 500; }
+.adm-shell .adm-btn.o:hover:not(:disabled) { border-color: var(--ink); color: var(--ink); }
+.adm-shell .adm-btn.m { background: var(--mint); border-color: var(--mint); color: #14151a; font-weight: 700; }
+.adm-shell .adm-btn.d { background: transparent; color: var(--coral); border-color: var(--coral); font-weight: 600; }
+.adm-shell .adm-btn.d:hover:not(:disabled) { background: var(--coral); color: #14151a; }
 
 .adm-wrap {
   display: grid;

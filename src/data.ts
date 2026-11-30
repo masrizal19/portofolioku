@@ -72,9 +72,11 @@ export const DEFAULT_SITE_DATA: SiteData = {
       cover: '',
       cover_url: '',
       cover_id: null,
+      cover_media_id: null,
       video: '',
       video_url: '',
       video_id: null,
+      video_media_id: null,
       site: '',
       site_url: '',
       link: '',
@@ -93,9 +95,11 @@ export const DEFAULT_SITE_DATA: SiteData = {
       cover: '',
       cover_url: '',
       cover_id: null,
+      cover_media_id: null,
       video: '',
       video_url: '',
       video_id: null,
+      video_media_id: null,
       site: '',
       site_url: '',
       link: '',
@@ -114,9 +118,11 @@ export const DEFAULT_SITE_DATA: SiteData = {
       cover: '',
       cover_url: '',
       cover_id: null,
+      cover_media_id: null,
       video: '',
       video_url: '',
       video_id: null,
+      video_media_id: null,
       site: '',
       site_url: '',
       link: '',
@@ -135,9 +141,11 @@ export const DEFAULT_SITE_DATA: SiteData = {
       cover: '',
       cover_url: '',
       cover_id: null,
+      cover_media_id: null,
       video: '',
       video_url: '',
       video_id: null,
+      video_media_id: null,
       site: '',
       site_url: '',
       link: '',
@@ -202,6 +210,8 @@ function normalizeBg(raw: any): BgConfig {
 export function normalizeWork(raw: any): WorkItem {
   const coverUrl = raw?.cover_url || raw?.cover || '';
   const videoUrl = raw?.video_url || raw?.video || '';
+  const coverMediaId = raw?.cover_media_id ?? raw?.cover_id ?? null;
+  const videoMediaId = raw?.video_media_id ?? raw?.video_id ?? null;
   const siteUrl = raw?.site_url || raw?.site || '';
   const linkUrl = raw?.link_url || raw?.link || '';
   const linkLabel = raw?.link_label || raw?.linkLabel || 'Buka tautan';
@@ -212,10 +222,12 @@ export function normalizeWork(raw: any): WorkItem {
     long: raw?.long ?? raw?.long_desc ?? raw?.long_description ?? '',
     cover: coverUrl,
     cover_url: coverUrl,
-    cover_id: raw?.cover_id ?? null,
+    cover_id: coverMediaId,
+    cover_media_id: coverMediaId,
     video: videoUrl,
     video_url: videoUrl,
-    video_id: raw?.video_id ?? null,
+    video_id: videoMediaId,
+    video_media_id: videoMediaId,
     site: siteUrl,
     site_url: siteUrl,
     link: linkUrl,

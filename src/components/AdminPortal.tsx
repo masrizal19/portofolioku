@@ -230,6 +230,26 @@ export default function AdminPortal({ data, onDataChange, onSiteRefresh, onLogou
   const isServerWorkId = (id: number | string | undefined): id is number | string =>
     id !== undefined && id !== null && !String(id).startsWith('default-') && !String(id).startsWith('local-');
 
+  const mergeWorkFromServer = (localItem: WorkItem, serverRaw: any): WorkItem => {
+    const normalized = normalizeWork(serverRaw);
+    const coverMediaId = normalized.cover_media_id ?? localItem.cover_media_id ?? localItem.cover_id ?? null;
+    const videoMediaId = normalized.video_media_id ?? localItem.video_media_id ?? localItem.video_id ?? null;
+    const coverUrl = normalized.cover_url || localItem.cover_url || localItem.cover || '';
+    const videoUrl = normalized.video_url || localItem.video_url || localItem.video || '';
+    return {
+      ...localItem,
+      ...normalized,
+      cover_media_id: coverMediaId,
+      cover_id: coverMediaId,
+      cover_url: coverUrl,
+      cover: coverUrl,
+      video_media_id: videoMediaId,
+      video_id: videoMediaId,
+      video_url: videoUrl,
+      video: videoUrl,
+    };
+  };
+
   const persistWorkAtIndex = async (index: number, patch: Partial<WorkItem>) => {
     const current = latestDataRef.current;
     const target = current.works[index];
@@ -242,7 +262,7 @@ export default function AdminPortal({ data, onDataChange, onSiteRefresh, onLogou
     if (isServerWorkId(nextItem.id)) {
       const res = await api.updateWork(nextItem.id, nextItem);
       if (res?.data) {
-        const updated = normalizeWork(res.data);
+        const updated = mergeWorkFromServer(nextItem, res.data);
         const latest = latestDataRef.current;
         onDataChange({
           ...latest,
@@ -252,7 +272,7 @@ export default function AdminPortal({ data, onDataChange, onSiteRefresh, onLogou
     } else {
       const res = await api.createWork(nextItem);
       if (res?.data) {
-        const created = normalizeWork(res.data);
+        const created = mergeWorkFromServer(nextItem, res.data);
         const latest = latestDataRef.current;
         onDataChange({
           ...latest,
@@ -271,9 +291,11 @@ export default function AdminPortal({ data, onDataChange, onSiteRefresh, onLogou
       cover: '',
       cover_url: '',
       cover_id: null,
+      cover_media_id: null,
       video: '',
       video_url: '',
       video_id: null,
+      video_media_id: null,
       site: '',
       site_url: '',
       link: '',
@@ -290,7 +312,8 @@ export default function AdminPortal({ data, onDataChange, onSiteRefresh, onLogou
     try {
       const res = await api.createWork(newItem);
       const created = res?.data ? normalizeWork(res.data) : { ...newItem, id: `local-${Date.now()}` };
-      onDataChange({ ...data, works: [...data.works, created] });
+      const latest = latestDataRef.current;
+      onDataChange({ ...latest, works: [...latest.works, created] });
       await onSiteRefresh();
       showStatus('Karya ditambahkan ✓');
     } catch (err: any) {
@@ -305,24 +328,31 @@ export default function AdminPortal({ data, onDataChange, onSiteRefresh, onLogou
   };
 
   const handleSaveWork = async (index: number) => {
-    const item = data.works[index];
+    const current = latestDataRef.current;
+    const item = current.works[index];
     if (!item) return;
     setSavingKey(`work-${index}`);
-    showStatus('Menyimpan karya…');
+    showStatus('Menyimpan karya…', false, true);
     try {
       if (isServerWorkId(item.id)) {
         const res = await api.updateWork(item.id, item);
         if (res?.data) {
-          const updated = normalizeWork(res.data);
-          const nextWorks = data.works.map((w, i) => (i === index ? updated : w));
-          onDataChange({ ...data, works: nextWorks });
+          const updated = mergeWorkFromServer(item, res.data);
+          const latest = latestDataRef.current;
+          onDataChange({
+            ...latest,
+            works: latest.works.map((w, i) => (i === index ? updated : w)),
+          });
         }
       } else {
         const res = await api.createWork(item);
         if (res?.data) {
-          const created = normalizeWork(res.data);
-          const nextWorks = data.works.map((w, i) => (i === index ? created : w));
-          onDataChange({ ...data, works: nextWorks });
+          const created = mergeWorkFromServer(item, res.data);
+          const latest = latestDataRef.current;
+          onDataChange({
+            ...latest,
+            works: latest.works.map((w, i) => (i === index ? created : w)),
+          });
         }
       }
       await onSiteRefresh();
@@ -954,11 +984,17 @@ export default function AdminPortal({ data, onDataChange, onSiteRefresh, onLogou
                   <div>
                     <button
                       type="button"
-                      className="adm-btn"
+                      className="adm-btn m"
+                      style={{
+                        backgroundColor: '#25d0a4',
+                        borderColor: '#25d0a4',
+                        color: '#14151a',
+                        fontWeight: 700,
+                      }}
                       disabled={savingKey === 'workTitle'}
                       onClick={() => handleSaveSettings('workTitle')}
                     >
-                      {savingKey === 'workTitle' ? 'Menyimpan…' : 'Simpan Judul Bagian'}
+                      {savingKey === 'workTitle' ? 'Menyimpan…' : 'Simpan Judul'}
                     </button>
                   </div>
                 </div>
@@ -1051,10 +1087,16 @@ export default function AdminPortal({ data, onDataChange, onSiteRefresh, onLogou
                           cover_url: res.url,
                           cover: res.url,
                           cover_id: res.id,
+                          cover_media_id: res.id,
                         });
                       }}
                       onClear={() =>
-                        updateWorkField(i, { cover_url: '', cover: '', cover_id: null })
+                        updateWorkField(i, {
+                          cover_url: '',
+                          cover: '',
+                          cover_id: null,
+                          cover_media_id: null,
+                        })
                       }
                       onStatus={showStatus}
                       onAuthError={onLogout}
@@ -1070,10 +1112,16 @@ export default function AdminPortal({ data, onDataChange, onSiteRefresh, onLogou
                           video_url: res.url,
                           video: res.url,
                           video_id: res.id,
+                          video_media_id: res.id,
                         });
                       }}
                       onClear={() =>
-                        updateWorkField(i, { video_url: '', video: '', video_id: null })
+                        updateWorkField(i, {
+                          video_url: '',
+                          video: '',
+                          video_id: null,
+                          video_media_id: null,
+                        })
                       }
                       onStatus={showStatus}
                       onAuthError={onLogout}
@@ -1147,7 +1195,13 @@ export default function AdminPortal({ data, onDataChange, onSiteRefresh, onLogou
                   <div className="adm-acts" style={{ marginTop: 8 }}>
                     <button
                       type="button"
-                      className="adm-btn"
+                      className="adm-btn m"
+                      style={{
+                        backgroundColor: '#25d0a4',
+                        borderColor: '#25d0a4',
+                        color: '#14151a',
+                        fontWeight: 700,
+                      }}
                       disabled={savingKey === `work-${i}`}
                       onClick={() => handleSaveWork(i)}
                     >
