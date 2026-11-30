@@ -4,7 +4,6 @@ import { isSafeHref, resolveMediaUrl } from '../services/api';
 
 interface PublicPortfolioProps {
   data: SiteData;
-  onEnterAdmin?: () => void;
 }
 
 const ARROW_SVG = (
@@ -238,7 +237,7 @@ function renderSocialIcon(name: string) {
   return ARROW_SVG;
 }
 
-export default function PublicPortfolio({ data, onEnterAdmin }: PublicPortfolioProps) {
+export default function PublicPortfolio({ data }: PublicPortfolioProps) {
   const [selectedWork, setSelectedWork] = useState<WorkItem | null>(null);
 
   const navRef = useRef<HTMLElement>(null);
@@ -1226,20 +1225,6 @@ export default function PublicPortfolio({ data, onEnterAdmin }: PublicPortfolioP
           </div>
         )}
       </div>
-
-      {/* ========== TOMBOL CONTROL PANEL POJOK KANAN BAWAH ========== */}
-      {onEnterAdmin && (
-        <div className="cp-float">
-          <button
-            type="button"
-            className="cp-btn"
-            onClick={onEnterAdmin}
-            aria-label="Buka Control Panel Admin"
-          >
-            Control Panel
-          </button>
-        </div>
-      )}
     </>
   );
 }

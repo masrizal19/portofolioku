@@ -142,10 +142,5 @@ export default function App() {
     );
   }
 
-  return (
-    <PublicPortfolio
-      data={siteData}
-      onEnterAdmin={() => navigate('/admin')}
-    />
-  );
+  return <PublicPortfolio data={siteData} />;
 }
