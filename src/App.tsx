@@ -182,5 +182,5 @@ export default function App() {
     );
   }
 
-  return <PublicPortfolio data={siteData} />;
+  return <PublicPortfolio data={siteData} onNavigate={navigate} />;
 }

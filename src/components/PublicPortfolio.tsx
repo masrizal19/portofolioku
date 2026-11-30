@@ -4,6 +4,7 @@ import { isSafeHref, resolveMediaUrl } from '../services/api';
 
 interface PublicPortfolioProps {
   data: SiteData;
+  onNavigate?: (targetPath: '/' | '/admin' | '/rizgraphy' | '/admin/rizgraphy') => void;
 }
 
 const ARROW_SVG = (
@@ -237,7 +238,7 @@ function renderSocialIcon(name: string) {
   return ARROW_SVG;
 }
 
-export default function PublicPortfolio({ data }: PublicPortfolioProps) {
+export default function PublicPortfolio({ data, onNavigate }: PublicPortfolioProps) {
   const [selectedWork, setSelectedWork] = useState<WorkItem | null>(null);
 
   const navRef = useRef<HTMLElement>(null);
@@ -718,7 +719,16 @@ export default function PublicPortfolio({ data }: PublicPortfolioProps) {
       {/* ========== NAVIGASI ========== */}
       <header className="nav" id="nav" ref={navRef}>
         <nav className="nav-in" aria-label="Utama">
-          <a className="nl" href="#top">
+          <a
+            className="nl"
+            href="/rizgraphy"
+            onClick={(e) => {
+              if (onNavigate && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                e.preventDefault();
+                onNavigate('/rizgraphy');
+              }
+            }}
+          >
             {data.name}
           </a>
           <a className="nl" href="#work">
