@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { BgConfig, ProcessItem, SecsBgConfig, SiteData, SocialItem, WorkItem } from '../types';
 import { COLOR_PRESETS, createDefaultBg, normalizeWork } from '../data';
-import { API_BASE, api, resolveMediaUrl } from '../services/api';
+import { API_BASE, MAX_UPLOAD_SIZE, api, resolveMediaUrl } from '../services/api';
 
 interface AdminPortalProps {
   data: SiteData;
@@ -36,12 +36,22 @@ interface MediaFieldProps {
   value?: string;
   accept: string;
   kind: 'img' | 'video' | 'doc';
-  onUploaded: (res: { id: number | string | null; url: string }) => void;
+  onUploaded: (res: { id: number | string | null; url: string }) => Promise<void> | void;
   onClear: () => void;
-  onStatus: (msg: string, isErr?: boolean) => void;
+  onStatus: (msg: string, isErr?: boolean, sticky?: boolean) => void;
+  onAuthError?: () => void;
 }
 
-function MediaField({ label, value, accept, kind, onUploaded, onClear, onStatus }: MediaFieldProps) {
+function MediaField({
+  label,
+  value,
+  accept,
+  kind,
+  onUploaded,
+  onClear,
+  onStatus,
+  onAuthError,
+}: MediaFieldProps) {
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
 
@@ -52,16 +62,34 @@ function MediaField({ label, value, accept, kind, onUploaded, onClear, onStatus 
     e.target.value = '';
     if (!file) return;
 
+    if (file.size > MAX_UPLOAD_SIZE) {
+      onStatus('Ukuran file melebihi batas maksimal 5000 MB (5 GB).', true);
+      return;
+    }
+
     setUploading(true);
-    setProgress(5);
-    onStatus('Mengunggah file…');
+    setProgress(0);
+    onStatus('Mengunggah 0%...', false, true);
 
     try {
-      const result = await api.uploadMedia(file, (pct) => setProgress(pct));
-      onUploaded({ id: result.id, url: result.url });
-      onStatus('File diunggah ✓');
+      const result = await api.uploadMedia(file, (pct) => {
+        setProgress(pct);
+        if (pct < 100) {
+          onStatus(`Mengunggah ${pct}%...`, false, true);
+        }
+      });
+      if (!result.url) {
+        throw new Error('Server tidak mengembalikan URL media.');
+      }
+      onStatus('Menyimpan ke database…', false, true);
+      await onUploaded({ id: result.id, url: result.url });
+      onStatus('File diunggah & tersimpan ✓', false, false);
     } catch (err: any) {
-      onStatus(err?.message || 'Gagal mengunggah file', true);
+      if (err?.statusCode === 401 && onAuthError) {
+        onAuthError();
+        return;
+      }
+      onStatus(err?.message || 'Gagal mengunggah file', true, false);
     } finally {
       setUploading(false);
       setProgress(0);
@@ -104,7 +132,10 @@ export default function AdminPortal({ data, onDataChange, onSiteRefresh, onLogou
   const [statusMsg, setStatusMsg] = useState('Siap');
   const [statusVisible, setStatusVisible] = useState(false);
   const [statusError, setStatusError] = useState(false);
+  const [statusSticky, setStatusSticky] = useState(false);
   const [savingKey, setSavingKey] = useState<string | null>(null);
+  const latestDataRef = useRef(data);
+  latestDataRef.current = data;
 
   // Health & password state
   const [healthState, setHealthState] = useState<{
@@ -125,17 +156,18 @@ export default function AdminPortal({ data, onDataChange, onSiteRefresh, onLogou
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
-  const showStatus = (msg: string, isErr = false) => {
+  const showStatus = (msg: string, isErr = false, sticky = false) => {
     setStatusMsg(msg);
     setStatusError(isErr);
+    setStatusSticky(sticky);
     setStatusVisible(true);
   };
 
   useEffect(() => {
-    if (!statusVisible) return;
-    const t = setTimeout(() => setStatusVisible(false), 2600);
+    if (!statusVisible || statusSticky) return;
+    const t = setTimeout(() => setStatusVisible(false), statusError ? 4000 : 2600);
     return () => clearTimeout(t);
-  }, [statusVisible, statusMsg]);
+  }, [statusVisible, statusSticky, statusError, statusMsg]);
 
   const checkServerHealth = async () => {
     setHealthState((prev) => ({ ...prev, loading: true }));
@@ -167,12 +199,16 @@ export default function AdminPortal({ data, onDataChange, onSiteRefresh, onLogou
     }
   };
 
+  const persistSettingsData = async (nextData: SiteData) => {
+    await api.saveSettings(nextData);
+    await onSiteRefresh();
+  };
+
   const handleSaveSettings = async (key = 'settings') => {
     setSavingKey(key);
-    showStatus('Menyimpan…');
+    showStatus('Menyimpan…', false, true);
     try {
-      await api.saveSettings(data);
-      await onSiteRefresh();
+      await persistSettingsData(latestDataRef.current);
       showStatus('Tersimpan ✓');
     } catch (err: any) {
       if (err?.statusCode === 401) {
@@ -193,6 +229,39 @@ export default function AdminPortal({ data, onDataChange, onSiteRefresh, onLogou
 
   const isServerWorkId = (id: number | string | undefined): id is number | string =>
     id !== undefined && id !== null && !String(id).startsWith('default-') && !String(id).startsWith('local-');
+
+  const persistWorkAtIndex = async (index: number, patch: Partial<WorkItem>) => {
+    const current = latestDataRef.current;
+    const target = current.works[index];
+    if (!target) return;
+
+    const nextItem: WorkItem = { ...target, ...patch };
+    const nextWorks = current.works.map((w, idx) => (idx === index ? nextItem : w));
+    onDataChange({ ...current, works: nextWorks });
+
+    if (isServerWorkId(nextItem.id)) {
+      const res = await api.updateWork(nextItem.id, nextItem);
+      if (res?.data) {
+        const updated = normalizeWork(res.data);
+        const latest = latestDataRef.current;
+        onDataChange({
+          ...latest,
+          works: latest.works.map((w, idx) => (idx === index ? updated : w)),
+        });
+      }
+    } else {
+      const res = await api.createWork(nextItem);
+      if (res?.data) {
+        const created = normalizeWork(res.data);
+        const latest = latestDataRef.current;
+        onDataChange({
+          ...latest,
+          works: latest.works.map((w, idx) => (idx === index ? created : w)),
+        });
+      }
+    }
+    await onSiteRefresh();
+  };
 
   const handleAddWork = async () => {
     const newItem: WorkItem = {
@@ -413,7 +482,12 @@ export default function AdminPortal({ data, onDataChange, onSiteRefresh, onLogou
   };
 
   // ---------- BG HELPER ----------
-  const renderBgCard = (title: string, bg: BgConfig, onChange: (next: BgConfig) => void) => {
+  const renderBgCard = (
+    title: string,
+    bg: BgConfig,
+    onChange: (next: BgConfig) => void,
+    onMediaUploaded: (res: { id: number | string | null; url: string }) => Promise<void>
+  ) => {
     const isColorOrGrad = bg.type === 'color' || bg.type === 'gradient';
     const isMedia = bg.type === 'image' || bg.type === 'video';
 
@@ -487,9 +561,10 @@ export default function AdminPortal({ data, onDataChange, onSiteRefresh, onLogou
                 value={bg.url || bg.file}
                 accept={bg.type === 'video' ? 'video/*' : 'image/*'}
                 kind={bg.type === 'video' ? 'video' : 'img'}
-                onUploaded={(res) => onChange({ ...bg, url: res.url, file: res.url, media_id: res.id })}
+                onUploaded={onMediaUploaded}
                 onClear={() => onChange({ ...bg, url: '', file: '', media_id: null })}
                 onStatus={showStatus}
+                onAuthError={onLogout}
               />
               <label className="adm-f">
                 <span>Gelapkan latar (0–90 %)</span>
@@ -704,12 +779,15 @@ export default function AdminPortal({ data, onDataChange, onSiteRefresh, onLogou
                   value={data.hero.photo_url || data.hero.photo}
                   accept="image/*"
                   kind="img"
-                  onUploaded={(res) =>
-                    onDataChange({
-                      ...data,
-                      hero: { ...data.hero, photo_url: res.url, photo: res.url, photo_id: res.id },
-                    })
-                  }
+                  onUploaded={async (res) => {
+                    const latest = latestDataRef.current;
+                    const nextData: SiteData = {
+                      ...latest,
+                      hero: { ...latest.hero, photo_url: res.url, photo: res.url, photo_id: res.id },
+                    };
+                    onDataChange(nextData);
+                    await persistSettingsData(nextData);
+                  }}
                   onClear={() =>
                     onDataChange({
                       ...data,
@@ -717,6 +795,7 @@ export default function AdminPortal({ data, onDataChange, onSiteRefresh, onLogou
                     })
                   }
                   onStatus={showStatus}
+                  onAuthError={onLogout}
                 />
 
                 <label className="adm-f w">
@@ -800,17 +879,44 @@ export default function AdminPortal({ data, onDataChange, onSiteRefresh, onLogou
                 Atur latar seluruh halaman, atau latar tiap bagian secara terpisah. Video diputar otomatis, senyap, dan berulang.
               </p>
 
-              {renderBgCard('Latar seluruh halaman', data.bg, (nextBg) =>
-                onDataChange({ ...data, bg: nextBg })
+              {renderBgCard(
+                'Latar seluruh halaman',
+                data.bg,
+                (nextBg) => onDataChange({ ...data, bg: nextBg }),
+                async (res) => {
+                  const latest = latestDataRef.current;
+                  const nextData: SiteData = {
+                    ...latest,
+                    bg: { ...latest.bg, url: res.url, file: res.url, media_id: res.id },
+                  };
+                  onDataChange(nextData);
+                  await persistSettingsData(nextData);
+                }
               )}
 
               <h1 style={{ fontSize: '1.6rem', margin: '26px 0 14px' }}>Latar per bagian</h1>
               {BG_SECTIONS.map(([secKey, secTitle]) =>
-                renderBgCard(secTitle, data.secs[secKey] || createDefaultBg(), (nextSecBg) =>
-                  onDataChange({
-                    ...data,
-                    secs: { ...data.secs, [secKey]: nextSecBg },
-                  })
+                renderBgCard(
+                  secTitle,
+                  data.secs[secKey] || createDefaultBg(),
+                  (nextSecBg) =>
+                    onDataChange({
+                      ...data,
+                      secs: { ...data.secs, [secKey]: nextSecBg },
+                    }),
+                  async (res) => {
+                    const latest = latestDataRef.current;
+                    const prevSec = latest.secs[secKey] || createDefaultBg();
+                    const nextData: SiteData = {
+                      ...latest,
+                      secs: {
+                        ...latest.secs,
+                        [secKey]: { ...prevSec, url: res.url, file: res.url, media_id: res.id },
+                      },
+                    };
+                    onDataChange(nextData);
+                    await persistSettingsData(nextData);
+                  }
                 )
               )}
 
@@ -940,13 +1046,18 @@ export default function AdminPortal({ data, onDataChange, onSiteRefresh, onLogou
                       value={w.cover_url || w.cover}
                       accept="image/*"
                       kind="img"
-                      onUploaded={(res) =>
-                        updateWorkField(i, { cover_url: res.url, cover: res.url, cover_id: res.id })
-                      }
+                      onUploaded={async (res) => {
+                        await persistWorkAtIndex(i, {
+                          cover_url: res.url,
+                          cover: res.url,
+                          cover_id: res.id,
+                        });
+                      }}
                       onClear={() =>
                         updateWorkField(i, { cover_url: '', cover: '', cover_id: null })
                       }
                       onStatus={showStatus}
+                      onAuthError={onLogout}
                     />
 
                     <MediaField
@@ -954,13 +1065,18 @@ export default function AdminPortal({ data, onDataChange, onSiteRefresh, onLogou
                       value={w.video_url || w.video}
                       accept="video/*"
                       kind="video"
-                      onUploaded={(res) =>
-                        updateWorkField(i, { video_url: res.url, video: res.url, video_id: res.id })
-                      }
+                      onUploaded={async (res) => {
+                        await persistWorkAtIndex(i, {
+                          video_url: res.url,
+                          video: res.url,
+                          video_id: res.id,
+                        });
+                      }}
                       onClear={() =>
                         updateWorkField(i, { video_url: '', video: '', video_id: null })
                       }
                       onStatus={showStatus}
+                      onAuthError={onLogout}
                     />
 
                     <label className="adm-f">
@@ -1087,12 +1203,15 @@ export default function AdminPortal({ data, onDataChange, onSiteRefresh, onLogou
                   value={data.cv.url || data.cv.file}
                   accept=".pdf,.doc,.docx"
                   kind="doc"
-                  onUploaded={(res) =>
-                    onDataChange({
-                      ...data,
-                      cv: { ...data.cv, url: res.url, file: res.url, media_id: res.id },
-                    })
-                  }
+                  onUploaded={async (res) => {
+                    const latest = latestDataRef.current;
+                    const nextData: SiteData = {
+                      ...latest,
+                      cv: { ...latest.cv, url: res.url, file: res.url, media_id: res.id },
+                    };
+                    onDataChange(nextData);
+                    await persistSettingsData(nextData);
+                  }}
                   onClear={() =>
                     onDataChange({
                       ...data,
@@ -1100,6 +1219,7 @@ export default function AdminPortal({ data, onDataChange, onSiteRefresh, onLogou
                     })
                   }
                   onStatus={showStatus}
+                  onAuthError={onLogout}
                 />
               </div>
 

@@ -7,8 +7,8 @@ export const API_BASE =
 
 const TOKEN_STORAGE_KEY = 'admin_bearer_token';
 const DEFAULT_TIMEOUT = 20000;
-const CHUNK_THRESHOLD = 5 * 1024 * 1024; // 5 MB
-const CHUNK_SIZE = 2 * 1024 * 1024; // 2 MB
+export const MAX_UPLOAD_SIZE = 5000 * 1024 * 1024; // 5000 MB (~5 GB)
+export const CHUNK_SIZE = 1.5 * 1024 * 1024; // 1.5 MB per chunk (di bawah batas upload_max_filesize 2M cPanel)
 
 let memoryToken: string | null = null;
 
@@ -459,82 +459,78 @@ export const api = {
     return this.post<{ success: boolean; data?: any }>('/api/socials', { items: normalized });
   },
 
-  // ---------- MEDIA UPLOAD (Direct <= 5MB, Chunked > 5MB) ----------
+  // ---------- MEDIA UPLOAD (Direct <= 1.5MB, Chunked > 1.5MB hingga 5000MB) ----------
   async uploadMedia(file: File, onProgress?: (pct: number) => void): Promise<UploadedMediaResult> {
-    if (file.size <= CHUNK_THRESHOLD) {
-      onProgress?.(20);
+    if (file.size > MAX_UPLOAD_SIZE) {
+      throw new APIError({
+        message: 'Ukuran file melebihi batas maksimal 5000 MB (5 GB).',
+        type: 'validation',
+        statusCode: 413,
+      });
+    }
+
+    if (file.size <= CHUNK_SIZE) {
+      onProgress?.(10);
       const fd = new FormData();
       fd.append('file', file);
-      const res = await this.post<{ success: boolean; data: any }>('/api/media', fd, { timeout: 60000 });
+      const res = await this.post<{ success: boolean; data: any }>('/api/media', fd, { timeout: 120000 });
       onProgress?.(100);
+      const payload = res?.data ?? res;
       return {
-        id: res?.data?.id ?? null,
-        url: res?.data?.url ?? '',
-        name: res?.data?.name ?? file.name,
-        mime_type: res?.data?.mime_type ?? file.type,
-        size: res?.data?.size ?? file.size,
+        id: payload?.id ?? null,
+        url: payload?.url ?? '',
+        name: payload?.name ?? payload?.original_name ?? file.name,
+        mime_type: payload?.mime_type ?? file.type,
+        size: payload?.size ?? file.size,
       };
     }
 
-    // Chunked upload for files > 5MB
+    // Chunked upload untuk file > 1.5 MB hingga 5000 MB
     const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
     const uploadId =
       typeof crypto !== 'undefined' && crypto.randomUUID
         ? crypto.randomUUID()
         : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
-    let fieldName: 'chunk' | 'file' = 'chunk';
-
     for (let i = 0; i < totalChunks; i++) {
       const start = i * CHUNK_SIZE;
       const end = Math.min(file.size, start + CHUNK_SIZE);
       const slice = file.slice(start, end);
 
-      const buildFormData = (key: 'chunk' | 'file') => {
-        const fd = new FormData();
-        fd.append('upload_id', uploadId);
-        fd.append('chunk_index', String(i));
-        fd.append('total_chunks', String(totalChunks));
-        fd.append('filename', file.name);
-        fd.append('mime_type', file.type || 'application/octet-stream');
-        fd.append('total_size', String(file.size));
-        fd.append(key, slice, file.name);
-        return fd;
-      };
+      const fd = new FormData();
+      fd.append('upload_id', uploadId);
+      fd.append('chunk_index', String(i));
+      fd.append('total_chunks', String(totalChunks));
+      fd.append('original_name', file.name);
+      fd.append('mime_type', file.type || 'application/octet-stream');
+      fd.append('total_size', String(file.size));
+      fd.append('chunk', slice, file.name);
 
-      try {
-        await this.post('/api/media/chunk', buildFormData(fieldName), { timeout: 60000 });
-      } catch (err: any) {
-        if (i === 0 && fieldName === 'chunk' && (err?.statusCode === 400 || err?.statusCode === 422)) {
-          fieldName = 'file';
-          await this.post('/api/media/chunk', buildFormData(fieldName), { timeout: 60000 });
-        } else {
-          throw err;
-        }
-      }
-
-      onProgress?.(Math.round(((i + 1) / totalChunks) * 90));
+      await this.post('/api/media/chunk', fd, { timeout: 120000 });
+      const pct = Math.min(95, Math.max(1, Math.round(((i + 1) / totalChunks) * 95)));
+      onProgress?.(pct);
     }
 
     const completeRes = await this.post<{ success: boolean; data: any }>(
       '/api/media/complete',
       {
         upload_id: uploadId,
-        filename: file.name,
-        mime_type: file.type || 'application/octet-stream',
         total_chunks: totalChunks,
+        original_name: file.name,
+        mime_type: file.type || 'application/octet-stream',
         total_size: file.size,
       },
-      { timeout: 60000 }
+      { timeout: 180000 }
     );
 
     onProgress?.(100);
+    const payload = completeRes?.data ?? completeRes;
     return {
-      id: completeRes?.data?.id ?? null,
-      url: completeRes?.data?.url ?? '',
-      name: completeRes?.data?.name ?? file.name,
-      mime_type: completeRes?.data?.mime_type ?? file.type,
-      size: completeRes?.data?.size ?? file.size,
+      id: payload?.id ?? null,
+      url: payload?.url ?? '',
+      name: payload?.name ?? payload?.original_name ?? file.name,
+      mime_type: payload?.mime_type ?? file.type,
+      size: payload?.size ?? file.size,
     };
   },
 };
