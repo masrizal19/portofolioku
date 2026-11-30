@@ -134,6 +134,20 @@ export default function App() {
       <AdminPortal
         data={siteData}
         onDataChange={setSiteData}
+        onSiteRefresh={async () => {
+          await loadSite();
+          try {
+            const worksRes = await api.getWorks();
+            if (worksRes?.success && Array.isArray(worksRes.data)) {
+              setSiteData((prev) => ({
+                ...prev,
+                works: worksRes.data.map(normalizeWork),
+              }));
+            }
+          } catch {
+            // Keep siteData from /api/site
+          }
+        }}
         onLogout={() => {
           clearBearerToken();
           setIsAuthenticated(false);

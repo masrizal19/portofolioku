@@ -6,6 +6,7 @@ import { API_BASE, api, resolveMediaUrl } from '../services/api';
 interface AdminPortalProps {
   data: SiteData;
   onDataChange: (nextData: SiteData) => void;
+  onSiteRefresh: () => Promise<void>;
   onLogout: () => void;
 }
 
@@ -98,7 +99,7 @@ function MediaField({ label, value, accept, kind, onUploaded, onClear, onStatus 
   );
 }
 
-export default function AdminPortal({ data, onDataChange, onLogout }: AdminPortalProps) {
+export default function AdminPortal({ data, onDataChange, onSiteRefresh, onLogout }: AdminPortalProps) {
   const [tab, setTab] = useState<TabId>('hero');
   const [statusMsg, setStatusMsg] = useState('Siap');
   const [statusVisible, setStatusVisible] = useState(false);
@@ -171,6 +172,7 @@ export default function AdminPortal({ data, onDataChange, onLogout }: AdminPorta
     showStatus('Menyimpan…');
     try {
       await api.saveSettings(data);
+      await onSiteRefresh();
       showStatus('Tersimpan ✓');
     } catch (err: any) {
       if (err?.statusCode === 401) {
@@ -220,6 +222,7 @@ export default function AdminPortal({ data, onDataChange, onLogout }: AdminPorta
       const res = await api.createWork(newItem);
       const created = res?.data ? normalizeWork(res.data) : { ...newItem, id: `local-${Date.now()}` };
       onDataChange({ ...data, works: [...data.works, created] });
+      await onSiteRefresh();
       showStatus('Karya ditambahkan ✓');
     } catch (err: any) {
       if (err?.statusCode === 401) {
@@ -253,6 +256,7 @@ export default function AdminPortal({ data, onDataChange, onLogout }: AdminPorta
           onDataChange({ ...data, works: nextWorks });
         }
       }
+      await onSiteRefresh();
       showStatus('Karya tersimpan ✓');
     } catch (err: any) {
       if (err?.statusCode === 401) {
@@ -277,6 +281,7 @@ export default function AdminPortal({ data, onDataChange, onLogout }: AdminPorta
         await api.deleteWork(item.id);
       }
       onDataChange({ ...data, works: data.works.filter((_, i) => i !== index) });
+      await onSiteRefresh();
       showStatus('Karya dihapus ✓');
     } catch (err: any) {
       if (err?.statusCode === 401) {
@@ -301,6 +306,7 @@ export default function AdminPortal({ data, onDataChange, onLogout }: AdminPorta
     if (ids.length > 0) {
       try {
         await api.reorderWorks(ids);
+        await onSiteRefresh();
         showStatus('Urutan tersimpan ✓');
       } catch (err: any) {
         if (err?.statusCode === 401) {
@@ -331,6 +337,7 @@ export default function AdminPortal({ data, onDataChange, onLogout }: AdminPorta
     showStatus('Menyimpan proses…');
     try {
       await api.saveProcess(data.process);
+      await onSiteRefresh();
       showStatus('Proses tersimpan ✓');
     } catch (err: any) {
       if (err?.statusCode === 401) {
@@ -361,6 +368,7 @@ export default function AdminPortal({ data, onDataChange, onLogout }: AdminPorta
     showStatus('Menyimpan sosial media…');
     try {
       await api.saveSocials(data.socials);
+      await onSiteRefresh();
       showStatus('Sosial media tersimpan ✓');
     } catch (err: any) {
       if (err?.statusCode === 401) {

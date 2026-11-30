@@ -366,7 +366,7 @@ export const api = {
         ])
       ),
     };
-    return this.put<{ success: boolean; message?: string; data?: any }>('/api/settings', payload);
+    return this.post<{ success: boolean; message?: string; data?: any }>('/api/settings', payload);
   },
 
   // ---------- WORKS ----------
@@ -419,11 +419,15 @@ export const api = {
       ratio: work.ratio || '4/5',
       is_published: work.is_published !== false,
     };
-    return this.put<{ success: boolean; data: any }>(`/api/works/${id}`, payload);
+    return this.post<{ success: boolean; data: any }>(`/api/works/${id}`, payload);
   },
 
   async deleteWork(id: number | string) {
-    return this.delete<{ success: boolean; message?: string }>(`/api/works/${id}`);
+    return this.post<{ success: boolean; message?: string }>(`/api/works/${id}?_method=DELETE`);
+  },
+
+  async deleteMedia(id: number | string) {
+    return this.post<{ success: boolean; message?: string }>(`/api/media/${id}?_method=DELETE`);
   },
 
   async reorderWorks(ids: Array<number | string>) {
@@ -439,7 +443,7 @@ export const api = {
       description: item.description || item.d || '',
       d: item.description || item.d || '',
     }));
-    return this.put<{ success: boolean; data?: any }>('/api/process', { items: normalized });
+    return this.post<{ success: boolean; data?: any }>('/api/process', { items: normalized });
   },
 
   async saveSocials(items: SocialItem[]) {
@@ -452,7 +456,7 @@ export const api = {
       url: item.url || item.u || '',
       u: item.url || item.u || '',
     }));
-    return this.put<{ success: boolean; data?: any }>('/api/socials', { items: normalized });
+    return this.post<{ success: boolean; data?: any }>('/api/socials', { items: normalized });
   },
 
   // ---------- MEDIA UPLOAD (Direct <= 5MB, Chunked > 5MB) ----------
