@@ -7,6 +7,7 @@ interface AdminPortalProps {
   data: SiteData;
   onDataChange: (nextData: SiteData) => void;
   onSiteRefresh: () => Promise<void>;
+  onNavigate?: (targetPath: '/' | '/admin' | '/rizgraphy' | '/admin/rizgraphy') => void;
   onLogout: () => void;
 }
 
@@ -127,7 +128,7 @@ function MediaField({
   );
 }
 
-export default function AdminPortal({ data, onDataChange, onSiteRefresh, onLogout }: AdminPortalProps) {
+export default function AdminPortal({ data, onDataChange, onSiteRefresh, onNavigate, onLogout }: AdminPortalProps) {
   const [tab, setTab] = useState<TabId>('hero');
   const [statusMsg, setStatusMsg] = useState('Siap');
   const [statusVisible, setStatusVisible] = useState(false);
@@ -656,6 +657,18 @@ export default function AdminPortal({ data, onDataChange, onSiteRefresh, onLogou
           <span className={`adm-st${statusVisible ? ' on' : ''}${statusError ? ' err' : ''}`}>
             {statusMsg}
           </span>
+          <a
+            className="adm-btn o"
+            href="/admin/rizgraphy"
+            onClick={(e) => {
+              if (onNavigate && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                e.preventDefault();
+                onNavigate('/admin/rizgraphy');
+              }
+            }}
+          >
+            Kelola RIZGRAPHY ↗
+          </a>
           <a className="adm-btn o" href="/" target="_blank" rel="noopener noreferrer">
             Buka situs ↗
           </a>

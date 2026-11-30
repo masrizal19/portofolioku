@@ -5,24 +5,36 @@ import { api, clearBearerToken, getBearerToken } from './services/api';
 import PublicPortfolio from './components/PublicPortfolio';
 import AdminLogin from './components/AdminLogin';
 import AdminPortal from './components/AdminPortal';
+import RizgraphyFrame from './components/RizgraphyFrame';
 
-function resolveRoute(): 'public' | 'admin' {
+type AppRoute = 'public' | 'rizgraphy' | 'admin-rizgraphy' | 'admin';
+
+function resolveRoute(): AppRoute {
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
-  return path === '/admin' || path.startsWith('/admin/') ? 'admin' : 'public';
+  if (path === '/admin/rizgraphy' || path.startsWith('/admin/rizgraphy/')) {
+    return 'admin-rizgraphy';
+  }
+  if (path === '/rizgraphy' || path.startsWith('/rizgraphy/')) {
+    return 'rizgraphy';
+  }
+  if (path === '/admin' || path.startsWith('/admin/')) {
+    return 'admin';
+  }
+  return 'public';
 }
 
 export default function App() {
-  const [route, setRoute] = useState<'public' | 'admin'>(resolveRoute);
+  const [route, setRoute] = useState<AppRoute>(resolveRoute);
   const [siteData, setSiteData] = useState<SiteData>(DEFAULT_SITE_DATA);
   const [isSiteLoading, setIsSiteLoading] = useState<boolean>(true);
   const [isAuthChecking, setIsAuthChecking] = useState<boolean>(true);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
 
-  const navigate = useCallback((targetPath: '/' | '/admin') => {
+  const navigate = useCallback((targetPath: '/' | '/admin' | '/rizgraphy' | '/admin/rizgraphy') => {
     if (window.location.pathname !== targetPath) {
       window.history.pushState({}, '', targetPath);
     }
-    setRoute(targetPath === '/admin' ? 'admin' : 'public');
+    setRoute(resolveRoute());
     window.scrollTo({ top: 0 });
   }, []);
 
@@ -85,8 +97,13 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (route === 'rizgraphy' || route === 'admin-rizgraphy') {
+      setIsSiteLoading(false);
+      setIsAuthChecking(false);
+      return;
+    }
     loadSite();
-  }, [loadSite]);
+  }, [loadSite, route]);
 
   useEffect(() => {
     if (route === 'admin') {
@@ -95,6 +112,14 @@ export default function App() {
       setIsAuthChecking(false);
     }
   }, [route, verifySession]);
+
+  if (route === 'admin-rizgraphy') {
+    return <RizgraphyFrame mode="admin" />;
+  }
+
+  if (route === 'rizgraphy') {
+    return <RizgraphyFrame mode="public" />;
+  }
 
   if (isSiteLoading || (route === 'admin' && isAuthChecking)) {
     return (
@@ -148,6 +173,7 @@ export default function App() {
             // Keep siteData from /api/site
           }
         }}
+        onNavigate={navigate}
         onLogout={() => {
           clearBearerToken();
           setIsAuthenticated(false);
