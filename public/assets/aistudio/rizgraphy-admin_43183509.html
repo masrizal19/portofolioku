@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="id"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#a99e9c"><title>RIZGRAPHY — Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--tp:#a99e9c;--cr:#e6dcd8;--ink:#2a2826;--mut:#5a5350;--ln:#cfc2bd;--e1:cubic-bezier(.76,0,.24,1);--e2:cubic-bezier(.2,.7,.2,1);--serif:'Cormorant Garamond',Georgia,serif;--sans:'Inter','Helvetica Neue',Arial,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--cr);color:var(--ink);font:400 13px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none;cursor:pointer}button,input,select,textarea{font:inherit;color:inherit}button{text-transform:inherit;letter-spacing:inherit}button{cursor:pointer;background:none;border:0;padding:0}img,video{display:block}
+:focus-visible{outline:1px solid var(--ink);outline-offset:3px}
+@keyframes fade{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.sb{position:fixed;inset:0 auto 0 0;width:250px;background:var(--tp);padding:34px 28px;display:flex;flex-direction:column;z-index:10}
+.lg{font:300 40px/.9 var(--serif);color:#fff;letter-spacing:-.02em}.lg small{display:block;font:400 10px var(--sans);letter-spacing:.14em;text-transform:uppercase;color:#3b3533;margin-top:.9em}
+#nv{display:flex;flex-direction:column;gap:.5em;margin-top:56px;text-transform:uppercase;font-size:12.5px}#nv button{text-align:left;position:relative;width:max-content;color:#3b3533}
+#nv button::after,.crumbs a::after{content:"";position:absolute;left:0;right:0;bottom:-2px;height:1px;background:currentColor;transform:scaleX(0);transform-origin:left;transition:transform .6s var(--e1)}#nv button:hover::after,#nv .on::after{transform:none}
+.sbf{margin-top:auto;display:flex;flex-direction:column;gap:.5em;font-size:11px;text-transform:uppercase;color:#3b3533}
+main{margin-left:250px;padding:34px clamp(20px,4vw,64px) 14vh;min-height:100vh}main>*{animation:fade .8s var(--e2) both}
+.crumbs{font-size:11px;text-transform:uppercase;color:var(--mut);display:flex;gap:.7em;flex-wrap:wrap;margin-bottom:18px}.crumbs a{position:relative}.crumbs a:hover::after{transform:none}
+.hd{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap;margin-bottom:28px}
+h1{font:300 clamp(40px,5.6vw,84px)/.95 var(--serif);margin:0;letter-spacing:-.02em}h4{font:400 20px var(--serif);text-transform:uppercase;margin:36px 0 16px}
+.acts{display:flex;gap:10px;flex-wrap:wrap}
+.bt{display:inline-flex;align-items:center;justify-content:center;background:var(--ink);color:var(--cr);padding:1.15em 1.9em;text-transform:uppercase;font-size:10.5px;letter-spacing:.05em;border:1px solid var(--ink);transition:background .5s,color .5s,transform .5s var(--e2)}
+.bt:hover{background:transparent;color:var(--ink)}.bt.o{background:transparent;color:var(--ink);border-color:var(--tp)}.bt.o:hover{background:var(--ink);color:var(--cr);border-color:var(--ink)}.bt.d{background:transparent;color:#8a2e22;border-color:#8a2e22}.bt.d:hover{background:#8a2e22;color:#fff}
+.sr{display:flex;gap:.7em;align-items:center;border-bottom:1px solid var(--tp);padding-bottom:.5em;width:min(300px,100%);margin-bottom:22px}.sr input{border:0;background:none;outline:0;width:100%;text-transform:uppercase}
+.gr{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:34px 26px}
+.fc,.fl{position:relative;animation:fade .7s var(--e2) both}.im{display:block;aspect-ratio:1/1.02;overflow:hidden;background:#d4c7c2;position:relative}
+.im img{width:100%;height:100%;object-fit:cover;transition:transform 1.2s var(--e2),filter .6s;filter:saturate(.85)}.fc:hover .im img,.fl:hover .im img{transform:scale(1.06);filter:none}
+.ph{width:100%;height:100%;display:grid;place-items:center;background:linear-gradient(160deg,#d6c9c4,#9f9391);font:300 70px var(--serif);color:#fff}
+.nm{display:flex;justify-content:space-between;gap:.8em;margin-top:1em;text-transform:uppercase;font-size:12px;font-weight:500;word-break:break-word}
+.mt{font-size:10.5px;text-transform:uppercase;color:var(--mut);margin-top:.2em}.ln{display:block;height:1px;background:var(--tp);margin:.9em 0 .6em}
+.ac{display:flex;gap:1em;font-size:10.5px;text-transform:uppercase}.ac button{opacity:.6;transition:opacity .3s;text-decoration:underline;text-underline-offset:3px}.ac button:hover{opacity:1}
+.vb{font-size:9.5px;padding:.2em .7em;border:1px solid;white-space:nowrap;height:fit-content;font-weight:500}.vb.public{color:#2f6b45}.vb.link{color:#8a6a1f}.vb.private{color:#8a2e22}
+.ck{position:absolute;left:8px;top:8px;z-index:2;background:var(--cr);width:24px;height:24px;display:grid;place-items:center}.ck input{accent-color:var(--ink);margin:0}
+.fl.sel .im{outline:2px solid var(--ink);outline-offset:-2px}.vtag{position:absolute;right:8px;bottom:8px;background:rgba(42,40,38,.7);color:#fff;font-size:10px;padding:.2em .7em;text-transform:uppercase}
+.info{border:1px solid var(--ln);padding:22px 24px;margin-bottom:8px;display:grid;gap:12px}.info p{margin:0}.shr{display:flex;gap:10px;flex-wrap:wrap}.shr input{flex:1;min-width:200px;border:0;border-bottom:1px solid var(--tp);background:none;padding:.6em 0;outline:0;font-size:12px}
+.drop{border:1px dashed var(--tp);padding:34px;text-align:center;text-transform:uppercase;font-size:11px;color:var(--mut);margin:28px 0;transition:background .4s}.drop.on{background:rgba(169,158,156,.25)}
+.bulk{position:sticky;top:0;z-index:5;background:var(--ink);color:var(--cr);padding:12px 18px;display:flex;gap:18px;align-items:center;margin-bottom:18px;text-transform:uppercase;font-size:11px}.bulk button{text-decoration:underline;text-underline-offset:3px}
+.em{text-transform:uppercase;color:var(--mut);font-size:12px;padding:30px 0}
+.f{display:flex;flex-direction:column;gap:6px;margin-bottom:20px}.f>span{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}
+.f input[type=text],.f input[type=date],.f textarea,.f select{background:none;border:0;border-bottom:1px solid var(--tp);padding:.6em 0;outline:0;width:100%;border-radius:0}.f textarea{resize:vertical;border:1px solid var(--tp);padding:.7em}.f input:focus,.f textarea:focus,.f select:focus{border-color:var(--ink)}
+.rd{display:flex;gap:18px;flex-wrap:wrap}.rd label{display:flex;gap:.5em;align-items:flex-start;font-size:12px;max-width:190px}.rd input{accent-color:var(--ink);margin-top:.3em}.rd small{display:block;color:var(--mut);font-size:10.5px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:0 26px}.wd{max-width:760px}
+.note{border:1px solid var(--ln);padding:20px 24px;margin:0 0 22px;font-size:12.5px;line-height:1.8}.note ol{margin:8px 0 0;padding-left:1.2em}.note code{background:rgba(169,158,156,.3);padding:0 .35em}
+.up{display:flex;gap:14px;align-items:center;flex-wrap:wrap}.up img{width:70px;height:70px;object-fit:cover}
+.md{position:fixed;inset:0;z-index:50;background:rgba(42,40,38,.55);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);display:grid;place-items:center;padding:20px;animation:fade .4s both}.md[hidden]{display:none}
+.mb{background:var(--cr);width:min(640px,100%);max-height:92vh;overflow:auto;padding:30px;position:relative}.mb h2{font:300 36px/1 var(--serif);margin:0 0 24px}.mb .pv img,.mb .pv video{width:100%;max-height:44vh;object-fit:contain;background:#d4c7c2;margin-bottom:20px}
+.mb .acts{margin-top:8px}
+.ts{position:fixed;left:50%;bottom:4vh;transform:translate(-50%,20px);background:var(--ink);color:var(--cr);padding:1em 1.8em;text-transform:uppercase;font-size:11px;opacity:0;transition:.5s var(--e2);z-index:99;pointer-events:none}.ts.on{opacity:1;transform:translate(-50%,0)}
+#cm{position:fixed;z-index:60;background:var(--cr);border:1px solid var(--tp);min-width:230px;padding:6px 0;box-shadow:0 18px 40px -12px rgba(42,40,38,.4);animation:fade .25s both}
+#cm button{display:flex;justify-content:space-between;gap:24px;width:100%;text-align:left;padding:.7em 1.3em;text-transform:uppercase;font-size:11px;letter-spacing:.03em}#cm button:hover:not(:disabled){background:var(--ink);color:var(--cr)}#cm button:disabled{opacity:.35;cursor:default}#cm hr{border:0;border-top:1px solid var(--ln);margin:5px 0}#cm kbd{font:inherit;opacity:.6}
+.tb{display:flex;gap:24px;align-items:flex-end;flex-wrap:wrap;margin-bottom:22px}.tb .sr{margin:0}
+.vt{display:flex;border:1px solid var(--tp)}.vt button{padding:.7em 1.3em;text-transform:uppercase;font-size:10.5px;letter-spacing:.05em;transition:background .4s,color .4s}.vt button.on,.vt button:hover{background:var(--ink);color:var(--cr)}
+#so{background:none;border:0;border-bottom:1px solid var(--tp);padding:.55em 0;text-transform:uppercase;font-size:11px;outline:0}
+.lt{border-top:1px solid var(--ln);margin-top:8px}.lh,.lr{display:grid;grid-template-columns:30px 56px minmax(0,1fr) 90px 120px 130px;gap:14px;align-items:center;padding:9px 8px;border-bottom:1px solid var(--ln);font-size:12px}
+.lh{font-size:10.5px;text-transform:uppercase;color:var(--mut)}.lr{transition:background .3s;animation:fade .5s var(--e2) both}.lr:hover{background:rgba(169,158,156,.18)}.lr.sel{background:rgba(169,158,156,.35)}
+.lr .ck{position:static}.lr .th{width:56px;height:56px;overflow:hidden;background:#d4c7c2;display:block}.lr .th img{width:100%;height:100%;object-fit:cover}.lr .th .ph{font-size:22px}
+.lnm{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lr>span{color:var(--mut);font-size:11px;text-transform:uppercase}
+@media(max-width:820px){.lh,.lr{grid-template-columns:28px 48px minmax(0,1fr) 70px}.lh>*:nth-child(n+5),.lr>*:nth-child(n+5){display:none}}
+@media(max-width:820px){.sb{position:static;width:auto;flex-direction:row;flex-wrap:wrap;align-items:center;gap:14px 24px;padding:20px 5vw}#nv{flex-direction:row;margin:0}.sbf{margin:0;flex-direction:row;gap:1.2em;width:100%}main{margin:0;padding:24px 5vw 12vh}.cols{grid-template-columns:1fr}.gr{grid-template-columns:repeat(2,1fr);gap:26px 14px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head>
+<body>
+<aside class="sb"><div class="lg">Riz<br>graphy<small>Admin</small></div>
+<nav id="nv" aria-label="Menu admin"></nav>
+<div class="sbf"><a href="rizgraphy.html" target="_blank" rel="noopener">Lihat web publik ↗</a><a href="portfolio.html">← Web portofolio</a></div></aside>
+<main id="mn"></main><div class="md" id="md" hidden></div><div class="ts" id="ts" role="status"></div>
+<input type="file" id="fi" multiple accept="image/*,video/*" hidden><input type="file" id="fh" accept="image/*" hidden>
+
+<script src="rizgraphy-data.js"></script>
+<script>
+const K='rizgraphy_data_v1',$=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6),clone=o=>JSON.parse(JSON.stringify(o));
+const DEF={site:{tagline:'Arsip foto & video',lead:'Kumpulan project foto dan video, tersusun rapi per kegiatan dan bisa dibagikan.',about:'RIZGRAPHY adalah arsip visual: foto dan video dari tiap kegiatan, dikelompokkan per project agar mudah dilihat dan dibagikan.',portfolioUrl:'portfolio.html',publicUrl:'rizgraphy.html',email:'halo@rizgraphy.com',phone:'+62 812-0000-0000',hero:''},
+folders:[['Wedding Sinta & Raka','Wedding','2026-10-12','Dokumentasi pernikahan: akad, resepsi, dan potret keluarga.'],['Prewedding Bukit Lawang','Prewedding','2026-09-02','Sesi prewedding di tengah hutan dan sungai.'],['Wisuda Universitas','Event','2026-08-21','Liputan wisuda dan potret wisudawan.'],['Produk Kopi Senja','Komersial','2026-07-09','Foto produk dan video promosi untuk kedai kopi.']].map(a=>{const id=uid();return{id,parent:'',name:a[0],slug:a[0].toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'-'+id.slice(-4),desc:a[3],cat:a[1],vis:'public',date:a[2],cover:'',items:[]}})};
+let D,tab='drive',cur='',sq='',sel=new Set(),tm,vm=localStorage.getItem('riz_vm')||'grid',sortk='orig',clip=null;
+(function(){let l={};try{l=JSON.parse(localStorage.getItem(K)||'{}')}catch(e){}const x=Object.assign(clone(DEF),window.RIZ_DATA||{},l);x.site=Object.assign({},DEF.site,x.site);D=x})();
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+const fo=id=>D.folders.find(f=>f.id===id),kidsOf=id=>D.folders.filter(f=>f.parent===id),tree=f=>[f,...kidsOf(f.id).flatMap(tree)];
+function save(){clearTimeout(tm);tm=setTimeout(()=>{try{localStorage.setItem(K,JSON.stringify(D))}catch(e){toast('Gagal menyimpan data')}},200)}
+function toast(t,keep){const e=$('#ts');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);if(!keep)toast.t=setTimeout(()=>e.classList.remove('on'),2400)}
+/* ---- IndexedDB ---- */
+const DB=()=>new Promise((r,j)=>{const q=indexedDB.open('rizgraphy_media',1);q.onupgradeneeded=()=>q.result.createObjectStore('f');q.onsuccess=()=>r(q.result);q.onerror=j});
+const put=(id,blob,name)=>DB().then(d=>new Promise((r,j)=>{const t=d.transaction('f','readwrite');t.objectStore('f').put({blob,name,type:blob.type},id);t.oncomplete=r;t.onerror=j}));
+const idel=ref=>ref&&ref.indexOf('idb:')===0?DB().then(d=>{d.transaction('f','readwrite').objectStore('f').delete(ref.slice(4))}):0;
+const idbGet=id=>DB().then(d=>new Promise(r=>{const q=d.transaction('f').objectStore('f').get(id);q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}));
+const cache={},url=v=>!v?Promise.resolve(''):v.indexOf('idb:')?Promise.resolve(v):(cache[v]=cache[v]||idbGet(v.slice(4)).then(x=>x?URL.createObjectURL(x.blob):''));
+const img=v=>v?`<img data-m="${esc(v)}"${v.indexOf('idb:')?` src="${esc(v)}"`:''} alt="">`:'';
+const hy=(r=document)=>$$('[data-m]',r).forEach(e=>{const m=e.dataset.m;if(m.indexOf('idb:'))return;url(m).then(u=>{if(u)e.src=u})});
+/* ---- olah gambar / video ---- */
+async function rs(f,max,q){try{const b=await createImageBitmap(f,{imageOrientation:'from-image'}),k=Math.min(1,max/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);c.getContext('2d').drawImage(b,0,0,c.width,c.height);return await new Promise(r=>c.toBlob(x=>r(x||f),'image/webp',q))}catch(e){return f}}
+const vthumb=f=>new Promise(r=>{const v=document.createElement('video'),u=URL.createObjectURL(f);v.muted=true;v.playsInline=true;v.preload='auto';const end=b=>{URL.revokeObjectURL(u);r(b)};setTimeout(()=>end(null),9000);v.onloadeddata=()=>{v.currentTime=Math.min(1,(v.duration||2)/3)};v.onseeked=()=>{const k=Math.min(1,800/Math.max(v.videoWidth,v.videoHeight)),c=document.createElement('canvas');c.width=Math.round(v.videoWidth*k);c.height=Math.round(v.videoHeight*k);c.getContext('2d').drawImage(v,0,0,c.width,c.height);c.toBlob(b=>end(b),'image/webp',.8)};v.onerror=()=>end(null);v.src=u});
+async function upl(files){const f=fo(cur);if(!f)return toast('Buka folder dulu');files=[...files].filter(x=>/^(image|video)\//.test(x.type));let n=0;
+for(const x of files){toast(`Mengunggah ${++n}/${files.length}…`,1);try{const isV=x.type.startsWith('video/'),id=uid();let m=x,t;
+if(isV)t=await vthumb(x);else[m,t]=await Promise.all([rs(x,2400,.86),rs(x,800,.8)]);
+await put('m'+id,m,x.name);if(t)await put('t'+id,t,'thumb');
+f.items.push({id,type:isV?'video':'image',media:'idb:m'+id,thumb:t?'idb:t'+id:'',name:x.name,cap:'',size:x.size,at:Date.now()});save();render()}catch(e){toast('Gagal: '+x.name)}}
+toast(files.length?'Selesai ✓':'Pilih file foto atau video')}
+/* ---- tampilan ---- */
+const VL={public:'Publik',link:'Tautan',private:'Privat'};
+const link=f=>new URL(D.site.publicUrl||'rizgraphy.html',location.href).href.split('#')[0]+'#/p/'+f.slug;
+function cover(f){const it=f.items.find(i=>i.id===f.cover)||f.items[0];if(it)return it.thumb||it.media;for(const k of kidsOf(f.id)){const c=cover(k);if(c)return c}return''}
+function count(f){let p=0,v=0;tree(f).forEach(x=>x.items.forEach(i=>i.type==='video'?v++:p++));return`${p} foto · ${v} video`}
+const fc=(f,i)=>`<div class="fc" data-ctx="f" data-id="${f.id}" style="animation-delay:${i*.04}s"><a class="im" data-a="open" data-id="${f.id}">${img(cover(f))||`<div class="ph">${esc(f.name[0]||'R')}</div>`}</a><div class="nm"><b>${esc(f.name)}</b><span class="vb ${f.vis}">${VL[f.vis]}</span></div><div class="mt">${count(f)}${f.cat?' · '+esc(f.cat):''}</div><span class="ln"></span><div class="ac"><button data-a="ef" data-id="${f.id}">Edit</button><button data-a="cl" data-id="${f.id}">Salin link</button><button data-a="df" data-id="${f.id}">Hapus</button></div></div>`;
+const fl=(it,i)=>`<div class="fl ${sel.has(it.id)?'sel':''}" data-ctx="i" data-id="${it.id}" style="animation-delay:${i*.03}s"><label class="ck"><input type="checkbox" data-a="ck" data-id="${it.id}" ${sel.has(it.id)?'checked':''} aria-label="Pilih"></label><a class="im" data-a="of" data-id="${it.id}">${img(it.thumb||(it.type==='image'?it.media:''))||'<div class="ph">▶</div>'}${it.type==='video'?'<span class="vtag">Video</span>':''}</a><div class="nm"><b>${esc(it.name)}</b></div></div>`;
+function crumbs(){let a=[],f=cur&&fo(cur);while(f){a.unshift(f);f=f.parent&&fo(f.parent)}return`<a data-a="open" data-id="">Semua file</a>`+a.map(x=>` / <a data-a="open" data-id="${x.id}">${esc(x.name)}</a>`).join('')}
+function info(f){return`<div class="info"><div class="nm" style="margin:0"><span>${[f.cat,f.date].filter(Boolean).map(esc).join(' · ')||'Tanpa kategori'}</span><span class="vb ${f.vis}">${VL[f.vis]}</span></div>${f.desc?`<p>${esc(f.desc)}</p>`:''}
+${f.vis==='private'?'<p class="mt">Folder privat hanya terlihat di admin dan tidak ikut diekspor.</p>':`<div class="shr"><input readonly value="${esc(link(f))}" aria-label="Link"><button class="bt o" data-a="cl" data-id="${f.id}">Salin link</button><button class="bt o" data-a="sh" data-id="${f.id}">Bagikan</button></div>`}</div>`}
+const sz=n=>!n?'—':n>1e6?(n/1e6).toFixed(1)+' MB':Math.max(1,Math.round(n/1e3))+' KB';
+const dt=t=>t?new Date(t).toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'}):'—';
+const sortI=a=>[...a].sort((x,y)=>sortk==='new'?(y.at||0)-(x.at||0):sortk==='size'?(y.size||0)-(x.size||0):sortk==='type'?x.type.localeCompare(y.type)||x.name.localeCompare(y.name):sortk==='name'?x.name.localeCompare(y.name,undefined,{numeric:true}):0);
+const LH='<div class="lh"><span></span><span></span><span>Nama</span><span>Jenis</span><span>Ukuran</span><span>Ditambahkan</span></div>';
+const lrF=f=>`<div class="lr" data-ctx="f" data-id="${f.id}"><span></span><a class="th" data-a="open" data-id="${f.id}">${img(cover(f))||`<div class="ph">${esc(f.name[0]||'R')}</div>`}</a><a class="lnm" data-a="open" data-id="${f.id}">${esc(f.name)}</a><span>Folder</span><span>${tree(f).reduce((n,x)=>n+x.items.length,0)} file</span><span class="vb ${f.vis}">${VL[f.vis]}</span></div>`;
+const lrI=it=>`<div class="lr ${sel.has(it.id)?'sel':''}" data-ctx="i" data-id="${it.id}"><label class="ck"><input type="checkbox" data-a="ck" data-id="${it.id}" ${sel.has(it.id)?'checked':''} aria-label="Pilih"></label><a class="th" data-a="of" data-id="${it.id}">${img(it.thumb||(it.type==='image'?it.media:''))||'<div class="ph">▶</div>'}</a><a class="lnm" data-a="of" data-id="${it.id}">${esc(it.name)}</a><span>${it.type==='video'?'Video':'Foto'}</span><span>${sz(it.size)}</span><span>${dt(it.at)}</span></div>`;
+const bF=a=>vm==='grid'?`<div class="gr">${a.map(fc).join('')}</div>`:`<div class="lt">${LH}${a.map(lrF).join('')}</div>`;
+const bI=a=>vm==='grid'?`<div class="gr">${a.map(fl).join('')}</div>`:`<div class="lt">${LH}${a.map(lrI).join('')}</div>`;
+function drive(){const f=cur&&fo(cur),s=sq.trim().toLowerCase();
+const tb=`<div class="tb"><label class="sr"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input id="sq" value="${esc(sq)}" placeholder="Cari folder atau file…"></label><div class="vt" role="group" aria-label="Mode tampilan"><button data-a="vm" data-id="grid" class="${vm==='grid'?'on':''}">Grid</button><button data-a="vm" data-id="list" class="${vm==='list'?'on':''}">List</button></div><select id="so" aria-label="Urutkan">${[['orig','Urutan unggah'],['name','Nama'],['new','Terbaru'],['size','Ukuran'],['type','Jenis']].map(o=>`<option value="${o[0]}" ${o[0]===sortk?'selected':''}>${o[1]}</option>`).join('')}</select></div>`;
+const head=`<div class="crumbs">${crumbs()}</div><div class="hd"><h1>${f?esc(f.name):'Semua file'}</h1><div class="acts">${f?'<button class="bt" data-a="up">Unggah foto / video</button>':''}<button class="bt o" data-a="nf">+ Folder${f?' di sini':' baru'}</button>${f?'<button class="bt o" data-a="ef" data-id="'+f.id+'">Edit folder</button>':''}${clip&&(f||clip.folders.length)?'<button class="bt o" data-a="ps" data-k="e">Tempel</button>':''}</div></div>`+tb;
+if(s){const fs=D.folders.filter(x=>(x.name+' '+x.cat+' '+x.desc).toLowerCase().includes(s)),its=sortI(D.folders.flatMap(x=>x.items.filter(i=>((i.cap||'')+' '+i.name).toLowerCase().includes(s))));
+return head+(fs.length?`<h4>Folder</h4>${bF(fs)}`:'')+(its.length?`<h4>File</h4>${bI(its)}`:'')+(!fs.length&&!its.length?'<p class="em">Tidak ada hasil.</p>':'')}
+const ks=sortk==='name'?[...kidsOf(cur)].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})):kidsOf(cur),its=f?sortI(f.items):[];
+const bulk=sel.size?`<div class="bulk">${sel.size} dipilih <button data-a="cp">Salin</button><button data-a="ct">Potong</button>${clip?'<button data-a="ps">Tempel</button>':''}<button data-a="bm">Pindahkan</button><button data-a="bd">Hapus</button><button data-a="bc">Batal</button></div>`:'';
+const body=vm==='grid'?(ks.length?`<h4>Folder</h4>${bF(ks)}`:'')+(its.length?`<h4>File · ${its.length}</h4>${bI(its)}`:''):(ks.length||its.length?`<div class="lt">${LH}${ks.map(lrF).join('')}${its.map(lrI).join('')}</div>`:'');
+return head+(f?info(f):'')+bulk+(f?'<div class="drop" id="drop" style="padding:22px">Tarik &amp; lepas foto / video di sini, atau klik kanan untuk menu</div>':'')+body+(!f&&!ks.length?'<p class="em">Belum ada folder. Buat folder pertamamu.</p>':'')}
+const F=(p,l,t='text')=>{const v=p.split('.').reduce((a,k)=>a[k],D);return`<label class="f"><span>${l}</span>${t==='area'?`<textarea rows="3" data-p="${p}">${esc(v)}</textarea>`:`<input type="text" data-p="${p}" value="${esc(v)}">`}</label>`};
+function settings(){const h=D.site.hero;return`<h1>Pengaturan</h1><div class="wd" style="margin-top:28px"><div class="cols">${F('site.tagline','Judul kecil beranda')}${F('site.phone','Telepon')}</div>${F('site.lead','Kalimat pengantar beranda','area')}${F('site.about','Teks tentang','area')}<div class="cols">${F('site.email','Email')}${F('site.portfolioUrl','Alamat web portofolio (tombol kembali)')}</div>${F('site.publicUrl','Alamat web publik (untuk link bagikan)')}
+<div class="f"><span>Foto beranda (opsional, jika kosong pakai sampul project)</span><div class="up">${h?img(h):''}<button class="bt o" data-a="hp">Pilih dari file manager</button>${h?'<button class="bt d" data-a="hx">Hapus</button>':''}</div></div></div>`}
+function pub(){return`<h1>Publikasi</h1><div class="wd" style="margin-top:28px"><div class="note"><b>Agar web publik bisa dilihat orang lain:</b><ol><li>Klik <b>Unduh paket (.zip)</b>.</li><li>Ekstrak. Isinya <code>rizgraphy-data.js</code> dan folder <code>media/</code>.</li><li>Unggah keduanya ke folder yang sama dengan <code>rizgraphy.html</code>.</li></ol><br>Folder <b>Publik</b> tampil di beranda dan pencarian. Folder <b>Tautan</b> tidak tampil di daftar, hanya terbuka lewat link-nya, tetapi datanya tetap ada di file paket, jadi jangan dipakai untuk rahasia. Folder <b>Privat</b> tidak ikut diekspor sama sekali.<br><br>Foto dan video disimpan di browser ini (IndexedDB). Cadangkan lewat paket .zip secara berkala. Jangan unggah <code>rizgraphy-admin.html</code> ke hosting publik karena belum memakai kata sandi.</div>
+<p id="sto" class="mt" style="margin-bottom:22px">Menghitung penyimpanan…</p><div class="acts"><button class="bt" data-a="pk">Unduh paket (.zip)</button><button class="bt d" data-a="rs">Hapus semua data</button></div></div>`}
+function render(){$('#nv').innerHTML=[['drive','Semua file'],['set','Pengaturan'],['pub','Publikasi']].map(t=>`<button class="${t[0]===tab?'on':''}" data-t="${t[0]}">${t[1]}</button>`).join('');
+const a=document.activeElement&&document.activeElement.id==='sq';$('#mn').innerHTML=tab==='drive'?drive():tab==='set'?settings():pub();hy();
+if(a){const i=$('#sq');i.focus();i.setSelectionRange(i.value.length,i.value.length)}
+if(tab==='pub'&&navigator.storage&&navigator.storage.estimate)navigator.storage.estimate().then(e=>{const g=n=>n>1e9?(n/1e9).toFixed(2)+' GB':(n/1e6).toFixed(1)+' MB';const s=$('#sto');if(s)s.textContent=`Penyimpanan browser: terpakai ${g(e.usage)} dari kuota sekitar ${g(e.quota)}.`})}
+/* ---- modal ---- */
+const md=$('#md'),mopen=h=>{md.innerHTML=`<div class="mb">${h}</div>`;md.hidden=false;hy(md)},mclose=()=>{md.hidden=true;md.innerHTML=''};
+md.addEventListener('click',e=>{if(e.target===md)mclose()});addEventListener('keydown',e=>{if(e.key==='Escape')mclose()});
+function folderForm(id,parent){const f=id?fo(id):{name:'',desc:'',cat:'',vis:'public',date:new Date().toISOString().slice(0,10)};const cats=[...new Set(D.folders.map(x=>x.cat).filter(Boolean))];
+mopen(`<h2>${id?'Edit folder':'Folder baru'}</h2><label class="f"><span>Nama</span><input type="text" id="fn" value="${esc(f.name)}"></label><label class="f"><span>Deskripsi</span><textarea id="fd" rows="3">${esc(f.desc)}</textarea></label><div class="cols"><label class="f"><span>Kategori / kegiatan</span><input type="text" id="fk" list="cl" value="${esc(f.cat)}"><datalist id="cl">${cats.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></label><label class="f"><span>Tanggal</span><input type="date" id="fa" value="${esc(f.date)}"></label></div>
+<div class="f"><span>Akses</span><div class="rd">${['public','link','private'].map(v=>`<label><input type="radio" name="fv" value="${v}" ${f.vis===v?'checked':''}><span><b>${VL[v]}</b><small>${{public:'Tampil di web publik dan pencarian',link:'Hanya yang punya link',private:'Hanya admin, tidak diekspor'}[v]}</small></span></label>`).join('')}</div></div>
+<div class="acts"><button class="bt" data-a="fs" data-id="${id||''}" data-pr="${parent||''}">Simpan</button><button class="bt o" data-a="mc">Batal</button></div>`);setTimeout(()=>$('#fn').focus(),50)}
+function fileModal(id){const f=D.folders.find(x=>x.items.some(i=>i.id===id)),it=f.items.find(i=>i.id===id);
+mopen(`<div class="pv">${it.type==='video'?`<video data-m="${esc(it.media)}" controls playsinline></video>`:img(it.media)}</div><label class="f"><span>Nama file</span><input type="text" id="fnm" value="${esc(it.name)}"></label><label class="f"><span>Keterangan (tampil di web publik)</span><input type="text" id="fc" value="${esc(it.cap)}" placeholder="${esc(it.name)}"></label>
+<label class="f"><span>Pindahkan ke folder</span><select id="fm">${D.folders.map(x=>`<option value="${x.id}" ${x.id===f.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
+<div class="acts"><button class="bt" data-a="fk" data-id="${id}">Simpan</button><button class="bt o" data-a="sc" data-id="${id}">Jadikan sampul</button><button class="bt d" data-a="di" data-id="${id}">Hapus</button><button class="bt o" data-a="mc">Tutup</button></div>`)}
+async function delItems(f,ids){for(const it of f.items.filter(i=>ids.has(i.id))){await idel(it.media);await idel(it.thumb)}f.items=f.items.filter(i=>!ids.has(i.id));if(!f.items.some(i=>i.id===f.cover))f.cover=''}
+const pick=cb=>{const i=$('#fh');i.onchange=()=>{if(i.files[0])cb(i.files[0]);i.value=''};i.click()};
+/* ---- clipboard, rename, pindah, menu klik kanan ---- */
+const slug=n=>n.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+const findIt=id=>{for(const f of D.folders){const it=f.items.find(i=>i.id===id);if(it)return{it,f}}};
+function ask(t,v){return new Promise(r=>{mopen(`<h2>${t}</h2><label class="f"><input type="text" id="ak" value="${esc(v)}"></label><div class="acts"><button class="bt" id="ok">Simpan</button><button class="bt o" id="no">Batal</button></div>`);const i=$('#ak');i.focus();i.select();const d=x=>{mclose();r(x)};$('#ok').onclick=()=>d(i.value.trim());$('#no').onclick=()=>d(null);i.onkeydown=e=>{if(e.key==='Enter')d(i.value.trim())}})}
+async function renameItem(id){const r=findIt(id);if(!r)return;const v=await ask('Ganti nama file',r.it.name);if(v){r.it.name=v;save();render()}}
+async function renameFolder(id){const f=fo(id),v=await ask('Ganti nama folder',f.name);if(v){f.name=v;save();render()}}
+async function dupBlob(ref){if(!ref||ref.indexOf('idb:'))return ref||'';const x=await idbGet(ref.slice(4));if(!x)return'';const id=ref[4]+uid();await put(id,x.blob,x.name);return'idb:'+id}
+const sfx=n=>n.replace(/(\.[^.]+)?$/,' (salinan)$1');
+async function dupItem(it,s){return{...it,id:uid(),media:await dupBlob(it.media),thumb:await dupBlob(it.thumb),name:s?sfx(it.name):it.name,at:Date.now()}}
+async function dupFolder(f,parent,same){const ks=kidsOf(f.id),id=uid(),nf={...clone(f),id,parent,slug:slug(f.name)+'-'+id.slice(-4),name:same?f.name+' (salinan)':f.name,cover:'',items:[]},map={};
+for(const it of f.items){const n=await dupItem(it,false);map[it.id]=n.id;nf.items.push(n)}nf.cover=map[f.cover]||'';D.folders.push(nf);for(const k of ks)await dupFolder(k,id,false)}
+function setClip(mode,k,id){if(k==='f')clip={mode,files:[],folders:[id]};else{const ids=!id||sel.has(id)?[...sel]:[id];if(!ids.length)return toast('Pilih file dulu');clip={mode,files:ids,folders:[]}}render();toast((mode==='cut'?'Dipotong: ':'Disalin: ')+(clip.files.length+clip.folders.length)+' item')}
+async function paste(k,id){if(!clip)return toast('Clipboard kosong');const tf=k==='f'?id:cur;let n=0;
+for(const fid of clip.folders){const f=fo(fid);if(!f)continue;if(clip.mode==='cut'){if(tree(f).some(x=>x.id===tf))return toast('Folder tidak bisa dipindah ke dalam dirinya');f.parent=tf||''}else await dupFolder(f,tf||'',f.parent===(tf||''));n++}
+if(clip.files.length){if(!tf)return toast('Buka folder tujuan dulu');const to=fo(tf);for(const iid of clip.files){const r=findIt(iid);if(!r)continue;if(clip.mode==='cut'){if(r.f.id!==tf){r.f.items=r.f.items.filter(i=>i.id!==iid);to.items.push(r.it);if(r.f.cover===iid)r.f.cover=''}}else to.items.push(await dupItem(r.it,r.f.id===tf));n++}}
+if(clip.mode==='cut')clip=null;sel.clear();save();render();toast(n+' item ditempel')}
+function moveModal(k,id){const src=k==='f'?fo(id):null,o=[],w=(p,d)=>kidsOf(p).forEach(f=>{if(src&&tree(src).some(x=>x.id===f.id))return;o.push(`<option value="${f.id}">${'— '.repeat(d)}${esc(f.name)}</option>`);w(f.id,d+1)});w('',0);
+mopen(`<h2>Pindahkan ke…</h2><label class="f"><span>Folder tujuan</span><select id="mt">${k==='f'?'<option value="">Semua file (root)</option>':''}${o.join('')}</select></label><div class="acts"><button class="bt" data-a="mgo" data-k="${k||'i'}" data-id="${id||''}">Pindahkan</button><button class="bt o" data-a="mc">Batal</button></div>`)}
+async function delSel(){if(!sel.size)return;if(!confirm(`Hapus ${sel.size} file?`))return;for(const f of D.folders){const x=new Set(f.items.filter(i=>sel.has(i.id)).map(i=>i.id));if(x.size)await delItems(f,x)}sel.clear();save();render()}
+const closeCm=()=>{const m=$('#cm');if(m)m.remove()};
+function openCm(x,y,k,id){closeCm();const B=(a,l,o={})=>`<button data-a="${a}" data-k="${k}" data-id="${id}" ${o.d?'disabled':''}>${l}${o.s?`<kbd>${o.s}</kbd>`:''}</button>`,H='<hr>';let h;
+if(k==='i'){if(!sel.has(id)){sel=new Set([id]);render()}const one=sel.size===1;h=B('of','Buka',{d:!one})+B('rn','Ganti nama',{s:'F2',d:!one})+H+B('cp','Salin',{s:'Ctrl+C'})+B('ct','Potong',{s:'Ctrl+X'})+B('ps','Tempel',{s:'Ctrl+V',d:!clip})+B('dp','Duplikat')+B('mv','Pindahkan ke…')+H+B('sc','Jadikan sampul',{d:!one})+B('bd','Hapus'+(one?'':' '+sel.size+' file'),{s:'Del'})}
+else if(k==='f')h=B('open','Buka')+B('ef','Edit folder')+B('rf','Ganti nama')+B('cl','Salin link')+H+B('cp','Salin')+B('ct','Potong')+B('ps','Tempel di sini',{d:!clip})+B('mv','Pindahkan ke…')+H+B('df','Hapus');
+else h=B('ps','Tempel',{d:!clip||(!cur&&!clip.folders.length)})+B('nf','Folder baru')+(cur?B('up','Unggah foto / video')+B('all','Pilih semua',{s:'Ctrl+A'}):'');
+const m=document.createElement('div');m.id='cm';m.setAttribute('role','menu');m.innerHTML=h;document.body.appendChild(m);const r=m.getBoundingClientRect();m.style.left=Math.max(8,Math.min(x,innerWidth-r.width-8))+'px';m.style.top=Math.max(8,Math.min(y,innerHeight-r.height-8))+'px'}
+document.addEventListener('contextmenu',e=>{const t=e.target;if(tab!=='drive'||!md.hidden||!$('#mn').contains(t)||(/INPUT|TEXTAREA|SELECT/.test(t.tagName)&&t.type!=='checkbox'))return;e.preventDefault();const c=t.closest('[data-ctx]');openCm(e.clientX,e.clientY,c?c.dataset.ctx:'e',c?c.dataset.id:'')});
+let lp;document.addEventListener('touchstart',e=>{const c=e.target.closest('[data-ctx]');if(!c)return;const p=e.touches[0];lp=setTimeout(()=>openCm(p.clientX,p.clientY,c.dataset.ctx,c.dataset.id),550)},{passive:true});['touchend','touchmove','touchcancel'].forEach(v=>document.addEventListener(v,()=>clearTimeout(lp),{passive:true}));
+addEventListener('keydown',e=>{if(e.key==='Escape')closeCm();const t=e.target;if((/INPUT|TEXTAREA|SELECT/.test(t.tagName)&&t.type!=='checkbox')||!md.hidden||tab!=='drive')return;const c=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();
+if(c&&k==='c'&&sel.size){e.preventDefault();setClip('copy','i')}else if(c&&k==='x'&&sel.size){e.preventDefault();setClip('cut','i')}else if(c&&k==='v'&&clip){e.preventDefault();paste('e')}else if(c&&k==='a'&&cur){e.preventDefault();sel=new Set(fo(cur).items.map(i=>i.id));render()}else if(e.key==='Delete'&&sel.size)delSel();else if(e.key==='F2'&&sel.size===1){e.preventDefault();renameItem([...sel][0])}});
+/* ---- aksi ---- */
+document.addEventListener('click',async e=>{closeCm();
+const t=e.target.closest('[data-t]');if(t){tab=t.dataset.t;render();scrollTo(0,0);return}
+const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.id;
+if(a==='open'){cur=id;sel.clear();sq='';render();scrollTo(0,0)}
+else if(a==='nf')folderForm(null,cur);else if(a==='ef')folderForm(id);else if(a==='mc')mclose();
+else if(a==='fs'){const n=$('#fn').value.trim();if(!n)return toast('Isi nama folder');const v=$('input[name=fv]:checked').value,o={name:n,desc:$('#fd').value,cat:$('#fk').value.trim(),date:$('#fa').value,vis:v};
+if(id)Object.assign(fo(id),o);else D.folders.push({id:uid(),parent:b.dataset.pr,slug:n.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'-'+uid().slice(-4),cover:'',items:[],...o});save();mclose();render()}
+else if(a==='df'){const f=fo(id);if(!confirm(`Hapus folder "${f.name}" beserta isi dan subfoldernya?`))return;for(const x of tree(f)){await delItems(x,new Set(x.items.map(i=>i.id)))}const ids=new Set(tree(f).map(x=>x.id));D.folders=D.folders.filter(x=>!ids.has(x.id));if(ids.has(cur))cur=f.parent;save();render()}
+else if(a==='cl'||a==='sh'){const f=fo(id);if(f.vis==='private')return toast('Folder privat tidak punya link');const u=link(f);if(a==='sh'&&navigator.share){try{await navigator.share({title:f.name,url:u});return}catch(x){}}try{await navigator.clipboard.writeText(u);toast('Link disalin')}catch(x){prompt('Salin link:',u)}}
+else if(a==='up')$('#fi').click();
+else if(a==='of')fileModal(id);
+else if(a==='ck'){e.target.checked?sel.add(id):sel.delete(id);render()}
+else if(a==='bc'){sel.clear();render()}
+else if(a==='bd')delSel();
+else if(a==='bm')moveModal('i','');
+else if(a==='vm'){vm=id;localStorage.setItem('riz_vm',vm);render()}
+else if(a==='rn')renameItem(id);else if(a==='rf')renameFolder(id);
+else if(a==='cp'||a==='ct')setClip(a==='ct'?'cut':'copy',b.dataset.k,id);
+else if(a==='ps')paste(b.dataset.k,id);else if(a==='mv')moveModal(b.dataset.k,id);
+else if(a==='mgo'){const to=$('#mt').value,k=b.dataset.k;if(k==='f'){fo(id).parent=to}else{const ids=!id||sel.has(id)?new Set(sel):new Set([id]),T=fo(to);D.folders.forEach(f=>{const m=f.items.filter(i=>ids.has(i.id));if(m.length&&f.id!==to){f.items=f.items.filter(i=>!ids.has(i.id));T.items.push(...m);if(!f.items.some(i=>i.id===f.cover))f.cover=''}})}sel.clear();save();mclose();render();toast('Dipindahkan ✓')}
+else if(a==='dp'){const ids=!id||sel.has(id)?[...sel]:[id];for(const iid of ids){const r=findIt(iid);if(r)r.f.items.push(await dupItem(r.it,true))}sel.clear();save();render();toast('Diduplikat ✓')}
+else if(a==='all'){sel=new Set(fo(cur).items.map(i=>i.id));render()}
+else if(a==='fk'){const f=D.folders.find(x=>x.items.some(i=>i.id===id)),it=f.items.find(i=>i.id===id);it.cap=$('#fc').value;it.name=$('#fnm').value.trim()||it.name;const to=fo($('#fm').value);if(to.id!==f.id){f.items=f.items.filter(i=>i.id!==id);to.items.push(it)}save();mclose();render()}
+else if(a==='sc'){const f=D.folders.find(x=>x.items.some(i=>i.id===id));f.cover=id;save();mclose();render();toast('Sampul diatur')}
+else if(a==='di'){const f=D.folders.find(x=>x.items.some(i=>i.id===id));if(!confirm('Hapus file ini?'))return;await delItems(f,new Set([id]));save();mclose();render()}
+else if(a==='hp')pick(async f=>{const m=await rs(f,2400,.86),i='h'+uid();await put(i,m,f.name);await idel(D.site.hero);D.site.hero='idb:'+i;save();render()});
+else if(a==='hx'){await idel(D.site.hero);D.site.hero='';save();render()}
+else if(a==='pk')pack();
+else if(a==='rs'){if(!confirm('Hapus SEMUA folder, foto, dan video di browser ini?'))return;localStorage.removeItem(K);indexedDB.deleteDatabase('rizgraphy_media');setTimeout(()=>location.reload(),300)}});
+document.addEventListener('input',e=>{const t=e.target;if(t.id==='sq'){sq=t.value;render()}else if(t.dataset.p){const k=t.dataset.p.split('.');D[k[0]][k[1]]=t.value;save()}});
+$('#fi').addEventListener('change',e=>{upl(e.target.files);e.target.value=''});
+['dragover','dragleave','drop'].forEach(ev=>document.addEventListener(ev,e=>{const d=$('#drop');if(!d)return;e.preventDefault();d.classList.toggle('on',ev==='dragover');if(ev==='drop')upl(e.dataTransfer.files)}));
+document.addEventListener('change',e=>{if(e.target.id==='so'){sortk=e.target.value;render()}});
+/* ---- ekspor ZIP (tanpa kompresi) ---- */
+const CT=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc=d=>{let c=~0;for(let i=0;i<d.length;i++)c=CT[(c^d[i])&255]^(c>>>8);return~c>>>0};
+function zip(fs){const en=new TextEncoder(),P=[],C=[];let o=0;fs.forEach(f=>{const n=en.encode(f.name),c=crc(f.data),z=f.data.length,h=new DataView(new ArrayBuffer(30));
+h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x800,true);h.setUint16(12,0x21,true);h.setUint32(14,c,true);h.setUint32(18,z,true);h.setUint32(22,z,true);h.setUint16(26,n.length,true);P.push(h.buffer,n,f.data);
+const d=new DataView(new ArrayBuffer(46));d.setUint32(0,0x02014b50,true);d.setUint16(4,20,true);d.setUint16(6,20,true);d.setUint16(8,0x800,true);d.setUint16(14,0x21,true);d.setUint32(16,c,true);d.setUint32(20,z,true);d.setUint32(24,z,true);d.setUint16(28,n.length,true);d.setUint32(42,o,true);C.push(d.buffer,n);o+=30+n.length+z});
+const cs=C.reduce((a,b)=>a+b.byteLength,0),e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,fs.length,true);e.setUint16(10,fs.length,true);e.setUint32(12,cs,true);e.setUint32(16,o,true);return new Blob([...P,...C,e.buffer],{type:'application/zip'})}
+async function pack(){toast('Menyiapkan paket…',1);const out=clone(D),ok=f=>f.vis!=='private'&&(!f.parent||(D.folders.find(x=>x.id===f.parent)&&ok(D.folders.find(x=>x.id===f.parent))));
+out.folders=D.folders.filter(ok).map(clone);const fs=[],seen={};
+async function walk(o){for(const k in o){const v=o[k];if(typeof v==='string'&&v.startsWith('idb:')){const id=v.slice(4),x=await idbGet(id);if(x){const ext=x.blob.type==='image/webp'?'webp':((x.name.split('.').pop()||'bin').toLowerCase().replace(/[^a-z0-9]/g,'')||'bin'),pa='media/'+id+'.'+ext;if(!seen[id]){seen[id]=1;fs.push({name:pa,data:new Uint8Array(await x.blob.arrayBuffer())})}o[k]=pa}else o[k]=''}else if(v&&typeof v==='object')await walk(v)}}
+await walk(out);fs.unshift({name:'rizgraphy-data.js',data:new TextEncoder().encode('window.RIZ_DATA='+JSON.stringify(out)+';')});
+const a=document.createElement('a');a.href=URL.createObjectURL(zip(fs));a.download='rizgraphy-paket.zip';a.click();toast('Paket diunduh ✓')}
+render();
+</script></body></html>

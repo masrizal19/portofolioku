@@ -1,0 +1,730 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  DEFAULT_RIZ_DATA,
+  RizData,
+  RizFolder,
+  RizItem,
+  fetchRizData,
+  formatFolderCount,
+  getFolderCover,
+  getRizKids,
+  getRizTree,
+  resolveRizMediaUrl,
+} from '../data/rizgraphy';
+
+interface RizgraphyPublicProps {
+  onNavigate: (targetPath: '/' | '/admin' | '/rizgraphy' | '/admin/rizgraphy') => void;
+}
+
+function RizMediaImg({ value, alt = '' }: { value?: string; alt?: string }) {
+  const [src, setSrc] = useState<string>('');
+
+  useEffect(() => {
+    let active = true;
+    if (!value) {
+      setSrc('');
+      return;
+    }
+    resolveRizMediaUrl(value).then((resolved) => {
+      if (active) setSrc(resolved);
+    });
+    return () => {
+      active = false;
+    };
+  }, [value]);
+
+  if (!value || !src) return null;
+  return <img src={src} alt={alt} loading="lazy" referrerPolicy="no-referrer" />;
+}
+
+function RizLightboxVideo({ value }: { value: string }) {
+  const [src, setSrc] = useState<string>('');
+
+  useEffect(() => {
+    let active = true;
+    resolveRizMediaUrl(value).then((resolved) => {
+      if (active) setSrc(resolved);
+    });
+    return () => {
+      active = false;
+    };
+  }, [value]);
+
+  if (!src) return null;
+  return <video src={src} controls playsInline autoPlay />;
+}
+
+export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
+  const [rawData, setRawData] = useState<RizData>(DEFAULT_RIZ_DATA);
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState('');
+  const [activeNav, setActiveNav] = useState<'home' | 'projects' | 'about'>('home');
+  const [logoVisible, setLogoVisible] = useState(false);
+  const [projIn, setProjIn] = useState(true);
+
+  const [detailFolder, setDetailFolder] = useState<RizFolder | null>(null);
+  const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
+  const [toastMsg, setToastMsg] = useState('');
+  const [toastVisible, setToastVisible] = useState(false);
+  const [cursorMode, setCursorMode] = useState<{ enabled: boolean; on: boolean; big: boolean }>({
+    enabled: false,
+    on: false,
+    big: false,
+  });
+
+  const rootRef = useRef<HTMLDivElement>(null);
+  const hiRef = useRef<HTMLDivElement>(null);
+  const tiRef = useRef<HTMLHeadingElement>(null);
+  const hrRef = useRef<HTMLDivElement>(null);
+  const hcRef = useRef<HTMLDivElement>(null);
+  const projRef = useRef<HTMLElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const curRef = useRef<HTMLDivElement>(null);
+  const viewRef = useRef<HTMLDivElement>(null);
+  const wipeRef = useRef<HTMLDivElement>(null);
+  const touchStartX = useRef(0);
+  const firstHashLoad = useRef(true);
+  const detailFolderRef = useRef<RizFolder | null>(null);
+  detailFolderRef.current = detailFolder;
+
+  // Load RIZGRAPHY data (API + localStorage/demo fallback)
+  useEffect(() => {
+    let mounted = true;
+    const prevTitle = document.title;
+    document.title = 'RIZGRAPHY — Arsip Foto & Video';
+
+    fetchRizData().then((loaded) => {
+      if (mounted) setRawData(loaded);
+    });
+
+    return () => {
+      mounted = false;
+      document.title = prevTitle;
+      document.body.style.overflow = '';
+    };
+  }, []);
+
+  // Filter out private folders and descendants of private folders
+  const data = useMemo<RizData>(() => {
+    const all = rawData.folders;
+    const byId = (id: string) => all.find((f) => f.id === id);
+    const isVisible = (f: RizFolder): boolean =>
+      f.vis !== 'private' && (!f.parent || (Boolean(byId(f.parent)) && isVisible(byId(f.parent)!)));
+    return {
+      site: rawData.site,
+      folders: all.filter(isVisible),
+    };
+  }, [rawData]);
+
+  const publicRoots = useMemo(
+    () => data.folders.filter((f) => !f.parent && f.vis === 'public'),
+    [data.folders]
+  );
+
+  const categories = useMemo(
+    () => Array.from(new Set(publicRoots.map((f) => f.cat).filter(Boolean))),
+    [publicRoots]
+  );
+
+  const filteredRoots = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const haystack = (f: RizFolder) =>
+      getRizTree(data.folders, f)
+        .map((x) =>
+          [x.name, x.desc, x.cat, ...x.items.map((i) => `${i.cap || ''} ${i.name || ''}`)].join(' ')
+        )
+        .join(' ')
+        .toLowerCase();
+
+    return publicRoots.filter((f) => (!category || f.cat === category) && (!q || haystack(f).includes(q)));
+  }, [data.folders, publicRoots, category, query]);
+
+  const heroCover = useMemo(() => {
+    if (data.site.hero) return data.site.hero;
+    for (const f of publicRoots) {
+      const c = getFolderCover(data.folders, f);
+      if (c) return c;
+    }
+    return '';
+  }, [data.site.hero, data.folders, publicRoots]);
+
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    setToastVisible(true);
+  };
+
+  useEffect(() => {
+    if (!toastVisible) return;
+    const t = setTimeout(() => setToastVisible(false), 2200);
+    return () => clearTimeout(t);
+  }, [toastVisible, toastMsg]);
+
+  // Re-trigger project entrance animation on filter change
+  useEffect(() => {
+    setProjIn(false);
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => setProjIn(true));
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      if (raf2) cancelAnimationFrame(raf2);
+    };
+  }, [query, category, filteredRoots.length]);
+
+  // Scroll parallax + sticky horizontal project track
+  useEffect(() => {
+    let maxScroll = 0;
+    let cx = 0;
+    let sy = -1;
+    let rafId = 0;
+
+    const layout = () => {
+      const proj = projRef.current;
+      const track = trackRef.current;
+      if (!proj || !track) return;
+      if (window.innerWidth <= 820) {
+        proj.style.height = '';
+        track.style.transform = '';
+        maxScroll = 0;
+      } else {
+        maxScroll = Math.max(0, track.scrollWidth - window.innerWidth);
+        proj.style.height = `${maxScroll + window.innerHeight}px`;
+      }
+      kick();
+    };
+
+    const tick = () => {
+      const y = window.scrollY;
+      const vh = window.innerHeight || 1;
+      const p = Math.min(1, y / vh);
+      const proj = projRef.current;
+      const h = proj ? proj.offsetHeight - vh : 0;
+      const t = proj && maxScroll && h > 0 ? Math.min(1, Math.max(0, (y - proj.offsetTop) / h)) : 0;
+      const tx = -t * maxScroll;
+
+      if (hiRef.current) {
+        hiRef.current.style.transform = `translate3d(0,${-p * 9}vh,0) scale(${1 - p * 0.07})`;
+      }
+      if (tiRef.current) {
+        tiRef.current.style.transform = `translate3d(0,${-p * 26}vh,0)`;
+      }
+      if (hrRef.current) {
+        hrRef.current.style.opacity = String(Math.max(0, 1 - p * 1.6));
+      }
+      if (hcRef.current) {
+        hcRef.current.style.opacity = String(Math.max(0, 1 - p * 1.6));
+      }
+
+      cx += (tx - cx) * 0.1;
+      if (Math.abs(tx - cx) < 0.4) cx = tx;
+      if (trackRef.current) {
+        trackRef.current.style.transform = maxScroll ? `translate3d(${cx}px,0,0)` : '';
+      }
+
+      setLogoVisible(y > vh * 0.55);
+
+      if (proj) {
+        const nextNav: 'home' | 'projects' | 'about' =
+          y < vh * 0.6 ? 'home' : y < proj.offsetTop + proj.offsetHeight - vh * 0.5 ? 'projects' : 'about';
+        setActiveNav(nextNav);
+      }
+
+      const shouldContinue = cx !== tx || y !== sy;
+      sy = y;
+      if (shouldContinue) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        rafId = 0;
+      }
+    };
+
+    const kick = () => {
+      if (!rafId) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    layout();
+    window.addEventListener('scroll', kick, { passive: true });
+    window.addEventListener('resize', layout);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', kick);
+      window.removeEventListener('resize', layout);
+    };
+  }, [filteredRoots.length]);
+
+  // Hash route #/p/{slug}
+  useEffect(() => {
+    const runWipe = (fn: () => void) => {
+      const wipe = wipeRef.current;
+      if (wipe && typeof wipe.animate === 'function') {
+        wipe.animate(
+          [
+            { clipPath: 'inset(100% 0 0 0)' },
+            { clipPath: 'inset(0)', offset: 0.45 },
+            { clipPath: 'inset(0 0 100% 0)' },
+          ],
+          { duration: 1200, easing: 'cubic-bezier(.76,0,.24,1)' }
+        );
+        setTimeout(fn, 540);
+      } else {
+        fn();
+      }
+    };
+
+    const applyHashRoute = () => {
+      const match = /^#\/p\/([\w-]+)/.exec(window.location.hash);
+      const found = match ? data.folders.find((f) => f.slug === match[1]) || null : null;
+
+      if (found) {
+        const openFolder = () => {
+          setDetailFolder(found);
+          setLightboxIdx(null);
+          document.body.style.overflow = 'hidden';
+          document.title = `${found.name} — RIZGRAPHY`;
+          if (viewRef.current) viewRef.current.scrollTop = 0;
+        };
+        if (firstHashLoad.current) {
+          openFolder();
+        } else {
+          runWipe(openFolder);
+        }
+      } else if (detailFolderRef.current) {
+        runWipe(() => {
+          setDetailFolder(null);
+          setLightboxIdx(null);
+          document.body.style.overflow = '';
+          document.title = 'RIZGRAPHY — Arsip Foto & Video';
+        });
+      }
+      firstHashLoad.current = false;
+    };
+
+    applyHashRoute();
+    window.addEventListener('hashchange', applyHashRoute);
+    return () => window.removeEventListener('hashchange', applyHashRoute);
+  }, [data.folders]);
+
+  // Masonry reveal inside detail view
+  useEffect(() => {
+    const viewEl = viewRef.current;
+    if (!detailFolder || !viewEl) return;
+    if (viewEl) viewEl.scrollTop = 0;
+
+    const nodes = Array.from(viewEl.querySelectorAll<HTMLElement>('.mi'));
+    if (!('IntersectionObserver' in window)) {
+      nodes.forEach((n) => n.classList.add('in'));
+      return;
+    }
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('in');
+            io.unobserve(entry.target);
+          }
+        });
+      },
+      { root: viewEl, threshold: 0.08 }
+    );
+    nodes.forEach((el, i) => {
+      el.style.transitionDelay = `${(i % 3) * 0.08}s`;
+      io.observe(el);
+    });
+    return () => io.disconnect();
+  }, [detailFolder]);
+
+  // Lightbox keyboard handling
+  useEffect(() => {
+    if (lightboxIdx === null || !detailFolder) return;
+    const total = detailFolder.items.length;
+    if (!total) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxIdx(null);
+      if (e.key === 'ArrowRight') setLightboxIdx((prev) => (prev === null ? 0 : (prev + 1) % total));
+      if (e.key === 'ArrowLeft')
+        setLightboxIdx((prev) => (prev === null ? 0 : (prev - 1 + total) % total));
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightboxIdx, detailFolder]);
+
+  // Custom dot cursor
+  useEffect(() => {
+    const canHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!canHover || reduce) return;
+
+    setCursorMode((prev) => ({ ...prev, enabled: true }));
+    let x = 0;
+    let y = 0;
+    let px = 0;
+    let py = 0;
+    let rafId = 0;
+
+    const onMove = (e: MouseEvent) => {
+      px = e.clientX;
+      py = e.clientY;
+      const target = e.target as HTMLElement | null;
+      const big = Boolean(target?.closest('.pc,.mi,.bt,.circ'));
+      setCursorMode({ enabled: true, on: true, big });
+    };
+
+    const follow = () => {
+      x += (px - x) * 0.2;
+      y += (py - y) * 0.2;
+      if (curRef.current) {
+        curRef.current.style.transform = `translate(${x}px,${y}px)`;
+      }
+      rafId = requestAnimationFrame(follow);
+    };
+
+    window.addEventListener('mousemove', onMove);
+    rafId = requestAnimationFrame(follow);
+    return () => {
+      window.removeEventListener('mousemove', onMove);
+      cancelAnimationFrame(rafId);
+    };
+  }, []);
+
+  const handleBackToPortfolio = (e: React.MouseEvent) => {
+    if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+      e.preventDefault();
+      document.body.style.overflow = '';
+      onNavigate('/');
+    }
+  };
+
+  const handleShare = async () => {
+    if (!detailFolder) return;
+    const shareUrl = window.location.href;
+    const title = `${detailFolder.name} — RIZGRAPHY`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title, url: shareUrl });
+        return;
+      } catch {
+        // Fallback to clipboard copy
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      showToast('Link disalin');
+    } catch {
+      window.prompt('Salin link:', shareUrl);
+    }
+  };
+
+  const renderProjectCard = (f: RizFolder, idx: number) => {
+    const coverSrc = getFolderCover(data.folders, f);
+    return (
+      <a
+        key={f.id}
+        className="pc"
+        href={`#/p/${f.slug}`}
+        style={{ '--i': idx } as React.CSSProperties}
+      >
+        <div className="pi">
+          {coverSrc ? (
+            <RizMediaImg value={coverSrc} alt={f.name} />
+          ) : (
+            <div className="ph">
+              <span>{f.name[0] || 'R'}</span>
+            </div>
+          )}
+        </div>
+        <div className="pn">
+          <b>{f.name}</b>
+          <i>{formatFolderCount(data.folders, f)}</i>
+        </div>
+        <span className="ln" />
+      </a>
+    );
+  };
+
+  const detailSubfolders = detailFolder ? getRizKids(data.folders, detailFolder.id) : [];
+  const detailItems: RizItem[] = detailFolder?.items || [];
+  const formattedDetailDate = detailFolder?.date
+    ? new Date(`${detailFolder.date}T00:00`).toLocaleDateString('id-ID', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      })
+    : '';
+  const activeLightboxItem =
+    lightboxIdx !== null && detailItems[lightboxIdx] ? detailItems[lightboxIdx] : null;
+
+  return (
+    <div className={`riz-pub${cursorMode.enabled ? ' cc' : ''}`} ref={rootRef}>
+      <div
+        className={`cur${cursorMode.on ? ' on' : ''}${cursorMode.big ? ' big' : ''}`}
+        ref={curRef}
+      />
+
+      <nav className="menu" aria-label="Utama">
+        <a href="#home" className={activeNav === 'home' ? 'on' : ''}>
+          Beranda
+        </a>
+        <a href="#projects" className={activeNav === 'projects' ? 'on' : ''}>
+          Project
+        </a>
+        <a href="#about" className={activeNav === 'about' ? 'on' : ''}>
+          Tentang
+        </a>
+        <a href="#contact">Kontak</a>
+      </nav>
+
+      <a
+        className="circ"
+        href="/"
+        onClick={handleBackToPortfolio}
+        aria-label="Kembali ke web portofolio"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M20 12H5M11 6l-6 6 6 6" />
+        </svg>
+      </a>
+
+      <a className={`lg${logoVisible ? ' on' : ''}`} href="#home">
+        Rizgraphy
+      </a>
+
+      <section className="riz-hero" id="home" aria-label="RIZGRAPHY">
+        <div className="pl" />
+        <div className="hi" ref={hiRef}>
+          {heroCover ? <RizMediaImg value={heroCover} alt="RIZGRAPHY" /> : <div className="ph" />}
+        </div>
+        <h1 className="t" ref={tiRef} aria-label="RIZGRAPHY">
+          <span aria-hidden="true">
+            <i>Riz</i>
+          </span>
+          <span aria-hidden="true">
+            <i>graphy</i>
+          </span>
+        </h1>
+        <div className="hr" ref={hrRef}>
+          <h3>{data.site.tagline}</h3>
+          <p>{data.site.lead}</p>
+          <a className="bt" href="#projects">
+            Lihat project
+          </a>
+        </div>
+        <div className="hc" ref={hcRef}>
+          {data.site.phone}
+          <br />
+          {data.site.email}
+        </div>
+      </section>
+
+      <section className={`proj${projIn ? ' in' : ''}`} id="projects" aria-label="Project" ref={projRef}>
+        <div className="pin">
+          <div className="bar">
+            <label className="sr">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4">
+                <circle cx="11" cy="11" r="6.5" />
+                <path d="m16 16 4.5 4.5" />
+              </svg>
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Cari project…"
+                aria-label="Cari project"
+              />
+            </label>
+            <div className="cats">
+              {['', ...categories].map((cat) => (
+                <button
+                  key={cat || 'all'}
+                  type="button"
+                  className={cat === category ? 'on' : ''}
+                  onClick={() => setCategory(cat)}
+                >
+                  {cat || 'Semua'}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="track" ref={trackRef}>
+            {filteredRoots.length ? (
+              filteredRoots.map(renderProjectCard)
+            ) : (
+              <p className="em">Tidak ada project yang cocok.</p>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <section className="ab" id="about">
+        <h2>Tentang</h2>
+        <div>
+          <p>{data.site.about}</p>
+          <div className="ct">
+            {data.site.phone}
+            <br />
+            {data.site.email}
+          </div>
+          <a className="bt" href="/" onClick={handleBackToPortfolio}>
+            ← Kembali ke portofolio
+          </a>
+        </div>
+      </section>
+
+      <footer id="contact">
+        <span>© 2026 RIZGRAPHY</span>
+        <span>Foto &amp; video project</span>
+      </footer>
+
+      <div className="view" ref={viewRef} hidden={!detailFolder}>
+        {detailFolder && (
+          <>
+            <header className="vh">
+              <button
+                type="button"
+                onClick={() => {
+                  const parent = detailFolder.parent
+                    ? data.folders.find((f) => f.id === detailFolder.parent)
+                    : null;
+                  window.location.hash = parent ? `#/p/${parent.slug}` : '#projects';
+                }}
+              >
+                ← Kembali
+              </button>
+              <a href="/" onClick={handleBackToPortfolio}>
+                Portofolio
+              </a>
+              <button type="button" onClick={handleShare}>
+                Bagikan
+              </button>
+            </header>
+
+            <div className="vb">
+              <p className="vc">
+                {[detailFolder.cat, formattedDetailDate].filter(Boolean).join(' · ')}
+              </p>
+              <h2>{detailFolder.name}</h2>
+              {detailFolder.desc && <p className="vd">{detailFolder.desc}</p>}
+              <p className="vn">{formatFolderCount(data.folders, detailFolder)}</p>
+
+              {detailSubfolders.length > 0 && (
+                <>
+                  <h4>Folder</h4>
+                  <div className="sub">{detailSubfolders.map(renderProjectCard)}</div>
+                </>
+              )}
+
+              {detailItems.length > 0 ? (
+                <div className="mg">
+                  {detailItems.map((it, idx) => (
+                    <figure
+                      key={it.id}
+                      className="mi"
+                      onClick={() => setLightboxIdx(idx)}
+                    >
+                      <div className="mw">
+                        <RizMediaImg
+                          value={it.type === 'video' ? it.thumb : it.thumb || it.media}
+                          alt={it.cap || it.name}
+                        />
+                        {it.type === 'video' && (
+                          <span className="pb">
+                            <svg viewBox="0 0 24 24" fill="currentColor">
+                              <path d="M6 4l14 8-14 8z" />
+                            </svg>
+                          </span>
+                        )}
+                      </div>
+                      {it.cap && <figcaption>{it.cap}</figcaption>}
+                    </figure>
+                  ))}
+                </div>
+              ) : (
+                !detailSubfolders.length && (
+                  <p className="em" style={{ marginTop: '6vh' }}>
+                    Belum ada foto atau video.
+                  </p>
+                )
+              )}
+            </div>
+          </>
+        )}
+      </div>
+
+      <div
+        className="lb"
+        hidden={!activeLightboxItem}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setLightboxIdx(null);
+        }}
+        onTouchStart={(e) => {
+          touchStartX.current = e.touches[0].clientX;
+        }}
+        onTouchEnd={(e) => {
+          if (!detailFolder || lightboxIdx === null) return;
+          const delta = e.changedTouches[0].clientX - touchStartX.current;
+          if (Math.abs(delta) > 50) {
+            const total = detailFolder.items.length;
+            setLightboxIdx((lightboxIdx + (delta < 0 ? 1 : -1) + total) % total);
+          }
+        }}
+      >
+        {activeLightboxItem && detailFolder && lightboxIdx !== null && (
+          <>
+            <button type="button" className="x" onClick={() => setLightboxIdx(null)}>
+              Tutup ✕
+            </button>
+            <button
+              type="button"
+              className="pv"
+              aria-label="Sebelumnya"
+              onClick={() =>
+                setLightboxIdx(
+                  (lightboxIdx - 1 + detailFolder.items.length) % detailFolder.items.length
+                )
+              }
+            >
+              ←
+            </button>
+            <button
+              type="button"
+              className="nx"
+              aria-label="Berikutnya"
+              onClick={() => setLightboxIdx((lightboxIdx + 1) % detailFolder.items.length)}
+            >
+              →
+            </button>
+            <div>
+              {activeLightboxItem.type === 'video' ? (
+                <RizLightboxVideo value={activeLightboxItem.media} />
+              ) : (
+                <RizMediaImg value={activeLightboxItem.media} alt={activeLightboxItem.cap || ''} />
+              )}
+            </div>
+            <div className="cp">
+              {`${lightboxIdx + 1} / ${detailFolder.items.length}${
+                activeLightboxItem.cap ? ` — ${activeLightboxItem.cap}` : ''
+              }`}
+            </div>
+          </>
+        )}
+      </div>
+
+      <div className="wipe" ref={wipeRef} />
+      <div className={`ts${toastVisible ? ' on' : ''}`} role="status">
+        {toastMsg}
+      </div>
+    </div>
+  );
+}

@@ -5,7 +5,8 @@ import { api, clearBearerToken, getBearerToken } from './services/api';
 import PublicPortfolio from './components/PublicPortfolio';
 import AdminLogin from './components/AdminLogin';
 import AdminPortal from './components/AdminPortal';
-import RizgraphyFrame from './components/RizgraphyFrame';
+import RizgraphyPublic from './components/RizgraphyPublic';
+import RizgraphyAdmin from './components/RizgraphyAdmin';
 
 type AppRoute = 'public' | 'rizgraphy' | 'admin-rizgraphy' | 'admin';
 
@@ -53,6 +54,17 @@ export default function App() {
 
   const verifySession = useCallback(async () => {
     const token = getBearerToken();
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('token')) {
+        url.searchParams.delete('token');
+        const cleanUrl = url.pathname + (url.searchParams.toString() ? `?${url.searchParams.toString()}` : '') + url.hash;
+        window.history.replaceState({}, '', cleanUrl);
+      }
+    } catch {
+      // Abaikan jika URL parsing gagal
+    }
+
     if (!token) {
       setIsAuthenticated(false);
       setIsAuthChecking(false);
@@ -99,29 +111,60 @@ export default function App() {
   useEffect(() => {
     if (route === 'rizgraphy' || route === 'admin-rizgraphy') {
       setIsSiteLoading(false);
-      setIsAuthChecking(false);
       return;
     }
     loadSite();
   }, [loadSite, route]);
 
   useEffect(() => {
-    if (route === 'admin') {
+    if (route === 'admin' || route === 'admin-rizgraphy') {
       verifySession();
     } else {
       setIsAuthChecking(false);
     }
   }, [route, verifySession]);
 
-  if (route === 'admin-rizgraphy') {
-    return <RizgraphyFrame mode="admin" />;
-  }
-
   if (route === 'rizgraphy') {
-    return <RizgraphyFrame mode="public" />;
+    return <RizgraphyPublic onNavigate={navigate} />;
   }
 
-  if (isSiteLoading || (route === 'admin' && isAuthChecking)) {
+  if ((route === 'admin' || route === 'admin-rizgraphy') && isAuthChecking) {
+    return (
+      <div
+        style={{
+          minHeight: '100vh',
+          background: '#1b1c23',
+          color: '#f6f6f8',
+          display: 'grid',
+          placeItems: 'center',
+          fontFamily: "'Anybody', 'Arial Black', Arial, sans-serif",
+          fontSize: '0.82rem',
+          letterSpacing: '0.08em',
+          textTransform: 'uppercase',
+        }}
+      >
+        <span style={{ color: '#8e8f9b' }}>Memuat...</span>
+      </div>
+    );
+  }
+
+  if (route === 'admin-rizgraphy') {
+    if (!isAuthenticated) {
+      return (
+        <AdminLogin
+          onLoginSuccess={async () => {
+            setIsAuthenticated(true);
+            await verifySession();
+          }}
+          onBack={() => navigate('/rizgraphy')}
+        />
+      );
+    }
+
+    return <RizgraphyAdmin onNavigate={navigate} />;
+  }
+
+  if (isSiteLoading) {
     return (
       <div
         style={{

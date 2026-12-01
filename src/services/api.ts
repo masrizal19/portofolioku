@@ -40,9 +40,22 @@ export class APIError extends Error {
 }
 
 export function getBearerToken(): string | null {
+  if (typeof window !== 'undefined') {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const urlToken = params.get('token');
+      if (urlToken && urlToken.trim()) {
+        memoryToken = urlToken.trim();
+        sessionStorage.setItem(TOKEN_STORAGE_KEY, memoryToken);
+      }
+    } catch {
+      // Ignore URL parsing or storage errors
+    }
+  }
   if (memoryToken) return memoryToken;
   try {
-    const stored = sessionStorage.getItem(TOKEN_STORAGE_KEY);
+    const stored =
+      sessionStorage.getItem(TOKEN_STORAGE_KEY) || localStorage.getItem(TOKEN_STORAGE_KEY);
     if (stored) memoryToken = stored;
     return stored;
   } catch {
@@ -57,12 +70,22 @@ export function setBearerToken(token: string): void {
   } catch {
     // Ignore storage quota / privacy mode errors; memoryToken still works
   }
+  try {
+    localStorage.setItem(TOKEN_STORAGE_KEY, token);
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
 }
 
 export function clearBearerToken(): void {
   memoryToken = null;
   try {
     sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+  try {
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
   } catch {
     // Ignore storage errors
   }
@@ -275,6 +298,18 @@ export const api = {
   // ---------- PUBLIC ----------
   async getSite() {
     return this.get<{ success: boolean; data: any }>('/api/site', { skipAuth: true, timeout: 12000 });
+  },
+
+  async getRizgraphy() {
+    return this.get<{ success?: boolean; data?: any; site?: any; folders?: any[] }>('/api/rizgraphy/read', {
+      timeout: 12000,
+    });
+  },
+
+  async saveRizgraphy(payload: any) {
+    return this.post<{ success?: boolean; data?: any; message?: string }>('/api/rizgraphy/save', payload, {
+      timeout: 20000,
+    });
   },
 
   async checkHealth(): Promise<{ success: boolean; database?: boolean; message: string; data?: any }> {
