@@ -14,12 +14,15 @@ import {
   fetchRizAdminData,
   formatFolderCount,
   getFolderCover,
+  getRizFolderZipDownloadUrl,
+  getRizItemDownloadUrl,
   getRizKids,
   getRizTree,
   normalizeCoverRatio,
   normalizeRizCategories,
   normalizeRizData,
   slugifyRiz,
+  triggerRizDownload,
   uid,
 } from '../data/rizgraphy';
 
@@ -992,6 +995,19 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
     }
   };
 
+  const handleDownloadItem = (it: RizItem) => {
+    showToast('Mengunduh file asli…');
+    triggerRizDownload(getRizItemDownloadUrl(it.id), it.name);
+  };
+
+  const handleDownloadFolderZip = (f: RizFolder) => {
+    showToast('Menyiapkan arsip ZIP folder…');
+    triggerRizDownload(
+      getRizFolderZipDownloadUrl(f.id),
+      `${f.slug || f.name || 'rizgraphy-folder'}.zip`
+    );
+  };
+
   // ---------- Render Helpers ----------
   const renderFolderCard = (f: RizFolder, idx: number) => {
     const cov = getFolderCover(data.folders, f);
@@ -1036,6 +1052,9 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
           <button type="button" onClick={() => handleCopyOrShareFolder(f, false)}>
             Salin link
           </button>
+          <button type="button" onClick={() => handleDownloadFolderZip(f)}>
+            Download (.ZIP)
+          </button>
           <button type="button" onClick={() => handleDeleteFolder(f.id)}>
             Hapus
           </button>
@@ -1071,6 +1090,51 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
             }}
           />
         </label>
+        <div className="fl-acts">
+          <button
+            type="button"
+            title="Lihat / edit detail file"
+            aria-label={`Lihat ${it.name}`}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              openFileModal(it.id);
+            }}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z" />
+              <circle cx="12" cy="12" r="2.8" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            title="Download file asli"
+            aria-label={`Download ${it.name}`}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              handleDownloadItem(it);
+            }}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M12 4v12m0 0-4.5-4.5M12 16l4.5-4.5M5 20h14" />
+            </svg>
+          </button>
+        </div>
         <a
           className="im"
           href={`#file-${it.id}`}
@@ -1478,9 +1542,20 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
                 </div>
                 {currentFolder.desc && <p>{currentFolder.desc}</p>}
                 {currentFolder.vis === 'private' ? (
-                  <p className="mt">
-                    Folder privat hanya terlihat di admin dan tidak ikut diekspor.
-                  </p>
+                  <>
+                    <p className="mt">
+                      Folder privat hanya terlihat di admin dan tidak ikut diekspor.
+                    </p>
+                    <div className="acts">
+                      <button
+                        type="button"
+                        className="bt o"
+                        onClick={() => handleDownloadFolderZip(currentFolder)}
+                      >
+                        Download Semua (.ZIP)
+                      </button>
+                    </div>
+                  </>
                 ) : (
                   <div className="shr">
                     <input
@@ -1501,6 +1576,13 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
                       onClick={() => handleCopyOrShareFolder(currentFolder, true)}
                     >
                       Bagikan
+                    </button>
+                    <button
+                      type="button"
+                      className="bt o"
+                      onClick={() => handleDownloadFolderZip(currentFolder)}
+                    >
+                      Download Semua (.ZIP)
                     </button>
                   </div>
                 )}
@@ -2322,6 +2404,13 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
                   </button>
                   <button
                     type="button"
+                    className="bt o"
+                    onClick={() => handleDownloadItem(modalItemResult.item)}
+                  >
+                    Download File
+                  </button>
+                  <button
+                    type="button"
                     className="bt d"
                     disabled={isMutating}
                     onClick={async () => {
@@ -2578,6 +2667,17 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
                 disabled={selectedIds.size !== 1}
                 onClick={() => {
                   const hit = findItem(ctxMenu.targetId);
+                  if (hit) handleDownloadItem(hit.item);
+                  setCtxMenu(null);
+                }}
+              >
+                Download File Asli
+              </button>
+              <button
+                type="button"
+                disabled={selectedIds.size !== 1}
+                onClick={() => {
+                  const hit = findItem(ctxMenu.targetId);
                   if (hit) openRenameModal('i', ctxMenu.targetId, hit.item.name);
                   setCtxMenu(null);
                 }}
@@ -2720,6 +2820,16 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
                 }}
               >
                 Salin link
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const f = folderById(ctxMenu.targetId);
+                  if (f) handleDownloadFolderZip(f);
+                  setCtxMenu(null);
+                }}
+              >
+                Download Semua (.ZIP)
               </button>
               <hr />
               <button

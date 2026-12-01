@@ -8,8 +8,11 @@ import {
   fetchRizPublicData,
   formatFolderCount,
   getFolderCover,
+  getRizFolderZipDownloadUrl,
+  getRizItemDownloadUrl,
   getRizKids,
   getRizTree,
+  triggerRizDownload,
 } from '../data/rizgraphy';
 
 interface RizgraphyPublicProps {
@@ -42,6 +45,11 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const [toastMsg, setToastMsg] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
+  const [pubCtx, setPubCtx] = useState<
+    | null
+    | { kind: 'item'; x: number; y: number; item: RizItem; index: number; folder: RizFolder }
+    | { kind: 'folder'; x: number; y: number; folder: RizFolder }
+  >(null);
   const [cursorMode, setCursorMode] = useState<{ enabled: boolean; on: boolean; big: boolean }>({
     enabled: false,
     on: false,
@@ -63,6 +71,8 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
   const detailFolderRef = useRef<RizFolder | null>(null);
   detailFolderRef.current = detailFolder;
   const lastTrackedSlugRef = useRef<string | null>(null);
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressTriggeredRef = useRef(false);
 
   const lastFetchAtRef = useRef(0);
   const isFetchingRef = useRef(false);
@@ -323,8 +333,10 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
     };
 
     const applyHashRoute = () => {
-      const match = /^#\/p\/([\w-]+)/.exec(window.location.hash);
+      const match = /^#\/p\/([\w-]+)(?:\?(.+))?/.exec(window.location.hash);
       const found = match ? data.folders.find((f) => f.slug === match[1]) || null : null;
+      const hashQuery = match?.[2] ? new URLSearchParams(match[2]) : null;
+      const targetItemId = hashQuery?.get('item') || '';
 
       if (found) {
         if (lastTrackedSlugRef.current !== found.slug) {
@@ -332,8 +344,15 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
           api.trackRizgraphyShare(found.slug).catch(() => {});
         }
 
+        const matchedItemIdx = targetItemId
+          ? found.items.findIndex((it) => it.id === targetItemId)
+          : -1;
+
         if (detailFolderRef.current?.id === found.id) {
           setDetailFolder(found);
+          if (matchedItemIdx >= 0) {
+            setLightboxIdx(matchedItemIdx);
+          }
           document.title = `${found.name} — RIZGRAPHY`;
           firstHashLoad.current = false;
           return;
@@ -341,7 +360,7 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
 
         const openFolder = () => {
           setDetailFolder(found);
-          setLightboxIdx(null);
+          setLightboxIdx(matchedItemIdx >= 0 ? matchedItemIdx : null);
           document.body.style.overflow = 'hidden';
           document.title = `${found.name} — RIZGRAPHY`;
           if (viewRef.current) viewRef.current.scrollTop = 0;
@@ -457,6 +476,45 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
     };
   }, []);
 
+  // Dismiss public context menu on outside click, scroll, or Escape
+  useEffect(() => {
+    if (!pubCtx) return;
+    const close = () => setPubCtx(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPubCtx(null);
+    };
+    window.addEventListener('click', close);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('click', close);
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [pubCtx]);
+
+  const clearLongPress = () => {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  const startLongPress = (
+    e: React.TouchEvent,
+    onTrigger: (x: number, y: number) => void
+  ) => {
+    clearLongPress();
+    longPressTriggeredRef.current = false;
+    if (e.touches.length !== 1) return;
+    const tx = e.touches[0].clientX;
+    const ty = e.touches[0].clientY;
+    longPressTimerRef.current = setTimeout(() => {
+      longPressTriggeredRef.current = true;
+      onTrigger(tx, ty);
+    }, 520);
+  };
+
   const handleBackToPortfolio = (e: React.MouseEvent) => {
     if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
       e.preventDefault();
@@ -465,10 +523,7 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
     }
   };
 
-  const handleShare = async () => {
-    if (!detailFolder) return;
-    const shareUrl = window.location.href;
-    const title = `${detailFolder.name} — RIZGRAPHY`;
+  const shareOrCopyUrl = async (title: string, shareUrl: string, copiedMsg: string) => {
     if (navigator.share) {
       try {
         await navigator.share({ title, url: shareUrl });
@@ -479,10 +534,39 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
     }
     try {
       await navigator.clipboard.writeText(shareUrl);
-      showToast('Link disalin');
+      showToast(copiedMsg);
     } catch {
       window.prompt('Salin link:', shareUrl);
     }
+  };
+
+  const handleShareFolder = async (folder: RizFolder) => {
+    const shareUrl = `${window.location.origin}/rizgraphy#/p/${folder.slug}`;
+    await shareOrCopyUrl(`${folder.name} — RIZGRAPHY`, shareUrl, 'Link disalin');
+  };
+
+  const handleShareItem = async (item: RizItem, folder: RizFolder) => {
+    const shareUrl = `${window.location.origin}/rizgraphy#/p/${folder.slug}?item=${encodeURIComponent(
+      item.id
+    )}`;
+    await shareOrCopyUrl(
+      `${item.cap || item.name} — ${folder.name} | RIZGRAPHY`,
+      shareUrl,
+      'Link foto disalin'
+    );
+  };
+
+  const handleDownloadItem = (item: RizItem) => {
+    showToast('Mengunduh file asli…');
+    triggerRizDownload(getRizItemDownloadUrl(item.id), item.name);
+  };
+
+  const handleDownloadFolderZip = (folder: RizFolder) => {
+    showToast('Menyiapkan arsip ZIP folder…');
+    triggerRizDownload(
+      getRizFolderZipDownloadUrl(folder.id),
+      `${folder.slug || folder.name || 'rizgraphy-folder'}.zip`
+    );
   };
 
   const renderProjectCard = (f: RizFolder, idx: number) => {
@@ -493,6 +577,25 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
         className="pc"
         href={`#/p/${f.slug}`}
         style={{ '--i': idx } as React.CSSProperties}
+        onClick={(e) => {
+          if (longPressTriggeredRef.current) {
+            e.preventDefault();
+            longPressTriggeredRef.current = false;
+          }
+        }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setPubCtx({ kind: 'folder', x: e.clientX, y: e.clientY, folder: f });
+        }}
+        onTouchStart={(e) =>
+          startLongPress(e, (x, y) => {
+            setPubCtx({ kind: 'folder', x, y, folder: f });
+          })
+        }
+        onTouchMove={clearLongPress}
+        onTouchEnd={clearLongPress}
+        onTouchCancel={clearLongPress}
       >
         <div
           className="pi"
@@ -720,9 +823,18 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
               <a href="/" onClick={handleBackToPortfolio}>
                 Portofolio
               </a>
-              <button type="button" onClick={handleShare}>
-                Bagikan
-              </button>
+              <div className="vh-acts">
+                <button
+                  type="button"
+                  className="vh-zip"
+                  onClick={() => handleDownloadFolderZip(detailFolder)}
+                >
+                  Download Semua (.ZIP)
+                </button>
+                <button type="button" onClick={() => handleShareFolder(detailFolder)}>
+                  Bagikan
+                </button>
+              </div>
             </header>
 
             <div className="vb">
@@ -746,7 +858,40 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
                     <figure
                       key={it.id}
                       className="mi"
-                      onClick={() => setLightboxIdx(idx)}
+                      onClick={() => {
+                        if (longPressTriggeredRef.current) {
+                          longPressTriggeredRef.current = false;
+                          return;
+                        }
+                        setLightboxIdx(idx);
+                      }}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setPubCtx({
+                          kind: 'item',
+                          x: e.clientX,
+                          y: e.clientY,
+                          item: it,
+                          index: idx,
+                          folder: detailFolder,
+                        });
+                      }}
+                      onTouchStart={(e) =>
+                        startLongPress(e, (x, y) => {
+                          setPubCtx({
+                            kind: 'item',
+                            x,
+                            y,
+                            item: it,
+                            index: idx,
+                            folder: detailFolder,
+                          });
+                        })
+                      }
+                      onTouchMove={clearLongPress}
+                      onTouchEnd={clearLongPress}
+                      onTouchCancel={clearLongPress}
                     >
                       <div className="mw">
                         <RizMediaImg
@@ -760,6 +905,51 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
                             </svg>
                           </span>
                         )}
+                        <div className="mi-acts" onClick={(e) => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            className="mi-act-btn"
+                            title="Lihat ukuran penuh"
+                            aria-label={`Lihat ${it.name}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setLightboxIdx(idx);
+                            }}
+                          >
+                            <svg
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.5"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z" />
+                              <circle cx="12" cy="12" r="2.8" />
+                            </svg>
+                          </button>
+                          <button
+                            type="button"
+                            className="mi-act-btn"
+                            title="Download file asli"
+                            aria-label={`Download ${it.name}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDownloadItem(it);
+                            }}
+                          >
+                            <svg
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.5"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <path d="M12 4v12m0 0-4.5-4.5M12 16l4.5-4.5M5 20h14" />
+                            </svg>
+                          </button>
+                        </div>
                       </div>
                       {it.cap && <figcaption>{it.cap}</figcaption>}
                     </figure>
@@ -797,9 +987,46 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
       >
         {activeLightboxItem && detailFolder && lightboxIdx !== null && (
           <>
-            <button type="button" className="x" onClick={() => setLightboxIdx(null)}>
-              Tutup ✕
-            </button>
+            <div className="lb-bar">
+              <button
+                type="button"
+                onClick={() => handleDownloadItem(activeLightboxItem)}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M12 4v12m0 0-4.5-4.5M12 16l4.5-4.5M5 20h14" />
+                </svg>
+                Download
+              </button>
+              <button
+                type="button"
+                onClick={() => handleShareItem(activeLightboxItem, detailFolder)}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="18" cy="5" r="2.5" />
+                  <circle cx="6" cy="12" r="2.5" />
+                  <circle cx="18" cy="19" r="2.5" />
+                  <path d="M8.2 13.1 15.8 17.9M15.8 6.1 8.2 10.9" />
+                </svg>
+                Share
+              </button>
+              <button type="button" onClick={() => setLightboxIdx(null)}>
+                Tutup ✕
+              </button>
+            </div>
             <button
               type="button"
               className="pv"
@@ -835,6 +1062,155 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
           </>
         )}
       </div>
+
+      {pubCtx && (
+        <div
+          className="riz-cm"
+          role="menu"
+          style={{
+            left: Math.max(
+              8,
+              Math.min(pubCtx.x, (typeof window !== 'undefined' ? window.innerWidth : 1000) - 240)
+            ),
+            top: Math.max(
+              8,
+              Math.min(pubCtx.y, (typeof window !== 'undefined' ? window.innerHeight : 800) - 180)
+            ),
+          }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {pubCtx.kind === 'item' ? (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setLightboxIdx(pubCtx.index);
+                  setPubCtx(null);
+                }}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z" />
+                  <circle cx="12" cy="12" r="2.8" />
+                </svg>
+                Lihat Foto / Video (View)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  handleDownloadItem(pubCtx.item);
+                  setPubCtx(null);
+                }}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M12 4v12m0 0-4.5-4.5M12 16l4.5-4.5M5 20h14" />
+                </svg>
+                Download File Asli
+              </button>
+              <hr />
+              <button
+                type="button"
+                onClick={() => {
+                  handleShareItem(pubCtx.item, pubCtx.folder);
+                  setPubCtx(null);
+                }}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="18" cy="5" r="2.5" />
+                  <circle cx="6" cy="12" r="2.5" />
+                  <circle cx="18" cy="19" r="2.5" />
+                  <path d="M8.2 13.1 15.8 17.9M15.8 6.1 8.2 10.9" />
+                </svg>
+                Share Link Foto
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  window.location.hash = `#/p/${pubCtx.folder.slug}`;
+                  setPubCtx(null);
+                }}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" />
+                </svg>
+                Buka Project
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  handleDownloadFolderZip(pubCtx.folder);
+                  setPubCtx(null);
+                }}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M12 4v12m0 0-4.5-4.5M12 16l4.5-4.5M5 20h14" />
+                </svg>
+                Download Semua (.ZIP)
+              </button>
+              <hr />
+              <button
+                type="button"
+                onClick={() => {
+                  handleShareFolder(pubCtx.folder);
+                  setPubCtx(null);
+                }}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="18" cy="5" r="2.5" />
+                  <circle cx="6" cy="12" r="2.5" />
+                  <circle cx="18" cy="19" r="2.5" />
+                  <path d="M8.2 13.1 15.8 17.9M15.8 6.1 8.2 10.9" />
+                </svg>
+                Share Link Project
+              </button>
+            </>
+          )}
+        </div>
+      )}
 
       <div className="wipe" ref={wipeRef} />
       <div className={`ts${toastVisible ? ' on' : ''}`} role="status">

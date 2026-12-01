@@ -286,6 +286,25 @@ export async function fetchRizAdminData(): Promise<RizData> {
   return nextData;
 }
 
+export function getRizItemDownloadUrl(itemId: string | number): string {
+  return `${API_BASE}/api/rizgraphy/download?item_id=${encodeURIComponent(String(itemId))}`;
+}
+
+export function getRizFolderZipDownloadUrl(folderId: string | number): string {
+  return `${API_BASE}/api/rizgraphy/download?folder_id=${encodeURIComponent(String(folderId))}`;
+}
+
+export function triggerRizDownload(url: string, filename?: string): void {
+  const a = document.createElement('a');
+  a.href = url;
+  a.rel = 'noopener';
+  if (filename) a.download = filename;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
 export function extractVideoThumb(file: File): Promise<Blob | null> {
   return new Promise((resolve) => {
     const video = document.createElement('video');
