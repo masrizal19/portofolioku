@@ -113,6 +113,7 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
     return {
       site: rawData.site,
       folders: all.filter(isVisible),
+      categories: rawData.categories,
     };
   }, [rawData]);
 
@@ -121,23 +122,60 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
     [data.folders]
   );
 
-  const categories = useMemo(
-    () => Array.from(new Set(publicRoots.map((f) => f.cat).filter(Boolean))),
-    [publicRoots]
-  );
+  // Permanent categories from D.categories (synced with database), plus any legacy folder categories not yet listed
+  const categories = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    (data.categories || []).forEach((c) => {
+      const name = c.name.trim();
+      if (!name) return;
+      const key = name.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        list.push(name);
+      }
+    });
+    return list;
+  }, [data.categories]);
 
   const filteredRoots = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const haystack = (f: RizFolder) =>
-      getRizTree(data.folders, f)
+    const catKey = category.trim().toLowerCase();
+    const haystack = (f: RizFolder) => {
+      const catMeta = (data.categories || []).find(
+        (c) => c.name.trim().toLowerCase() === f.cat.trim().toLowerCase()
+      );
+      return getRizTree(data.folders, f)
         .map((x) =>
-          [x.name, x.desc, x.cat, ...x.items.map((i) => `${i.cap || ''} ${i.name || ''}`)].join(' ')
+          [
+            x.name,
+            x.desc,
+            x.cat,
+            catMeta?.slug || '',
+            ...x.items.map((i) => `${i.cap || ''} ${i.name || ''}`),
+          ].join(' ')
         )
         .join(' ')
         .toLowerCase();
+    };
 
-    return publicRoots.filter((f) => (!category || f.cat === category) && (!q || haystack(f).includes(q)));
-  }, [data.folders, publicRoots, category, query]);
+    return publicRoots.filter(
+      (f) =>
+        (!catKey || f.cat.trim().toLowerCase() === catKey) &&
+        (!q || haystack(f).includes(q))
+    );
+  }, [data.folders, data.categories, publicRoots, category, query]);
+
+  const matchedQueryCategories = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    return (data.categories || [])
+      .filter((c) => c.name.toLowerCase().includes(q) || c.slug.toLowerCase().includes(q))
+      .map((c) => ({
+        name: c.name,
+        count: publicRoots.filter((f) => f.cat.trim().toLowerCase() === c.name.trim().toLowerCase()).length,
+      }));
+  }, [data.categories, publicRoots, query]);
 
   const heroCover = useMemo(() => {
     if (data.site.hero) return data.site.hero;
@@ -551,20 +589,41 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
                 <button
                   key={cat || 'all'}
                   type="button"
-                  className={cat === category ? 'on' : ''}
+                  className={cat.toLowerCase() === category.toLowerCase() ? 'on' : ''}
                   onClick={() => setCategory(cat)}
                 >
                   {cat || 'Semua'}
                 </button>
               ))}
             </div>
+            {matchedQueryCategories.length > 0 && (
+              <div className="cat-hint" role="status">
+                <span>Kategori cocok:</span>
+                {matchedQueryCategories.map((mc) => (
+                  <button
+                    key={mc.name}
+                    type="button"
+                    onClick={() => {
+                      setCategory(mc.name);
+                      setQuery('');
+                    }}
+                  >
+                    {mc.name} · {mc.count} project
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="track" ref={trackRef}>
             {filteredRoots.length ? (
               filteredRoots.map(renderProjectCard)
             ) : (
-              <p className="em">Tidak ada project yang cocok.</p>
+              <p className="em">
+                {category
+                  ? `Belum ada project pada kategori "${category}".`
+                  : 'Tidak ada project yang cocok.'}
+              </p>
             )}
           </div>
         </div>

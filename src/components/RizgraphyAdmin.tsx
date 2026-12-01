@@ -4,6 +4,7 @@ import {
   DEFAULT_RIZ_DATA,
   RIZ_COVER_RATIO_OPTIONS,
   RIZ_STORAGE_KEY,
+  RizCategory,
   RizCoverRatio,
   RizData,
   RizFolder,
@@ -20,6 +21,7 @@ import {
   idbGetMedia,
   idbPutMedia,
   normalizeCoverRatio,
+  normalizeRizCategories,
   persistRizData,
   resizeImageBlob,
   resolveRizMediaUrl,
@@ -31,7 +33,7 @@ interface RizgraphyAdminProps {
   onNavigate: (targetPath: '/' | '/admin' | '/rizgraphy' | '/rizgraphy/admin' | '/admin/rizgraphy') => void;
 }
 
-type AdminTab = 'drive' | 'set' | 'pub';
+type AdminTab = 'drive' | 'cat' | 'set' | 'pub';
 type ViewMode = 'grid' | 'list';
 type SortKey = 'orig' | 'name' | 'new' | 'size' | 'type';
 
@@ -165,6 +167,13 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
   const [moveTargetId, setMoveTargetId] = useState('');
   const [renameInput, setRenameInput] = useState('');
 
+  // Category CRUD state
+  const [newCategoryInput, setNewCategoryInput] = useState('');
+  const [modalQuickCategory, setModalQuickCategory] = useState('');
+  const [editingCatId, setEditingCatId] = useState<string | null>(null);
+  const [editingCatName, setEditingCatName] = useState('');
+  const [isMutatingCategory, setIsMutatingCategory] = useState(false);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const heroInputRef = useRef<HTMLInputElement>(null);
   const dataRef = useRef(data);
@@ -276,6 +285,7 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
     setFolderDate(existing?.date || new Date().toISOString().slice(0, 10));
     setFolderVis(existing?.vis || 'public');
     setFolderRatio(existing?.cover_ratio || '1/1.02');
+    setModalQuickCategory('');
     setModal({ kind: 'folder', id, parent });
   };
 
@@ -826,10 +836,133 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
     return currentFolder ? sortItems(currentFolder.items) : [];
   }, [data.folders, currentFolder, qLower, sortKey]);
 
-  const allCategories = useMemo(
-    () => Array.from(new Set(data.folders.map((x) => x.cat).filter(Boolean))),
-    [data.folders]
-  );
+  const masterCategories = useMemo(() => {
+    const list = data.categories || [];
+    return list.map((c) => ({
+      ...c,
+      folder_count: data.folders.filter(
+        (f) => f.cat.trim().toLowerCase() === c.name.trim().toLowerCase()
+      ).length,
+    }));
+  }, [data.categories, data.folders]);
+
+  const handleCreateCategory = async (rawName: string): Promise<RizCategory | null> => {
+    const trimmed = rawName.trim();
+    if (!trimmed) {
+      showToast('Isi nama kategori');
+      return null;
+    }
+
+    const existing = (dataRef.current.categories || []).find(
+      (c) => c.name.trim().toLowerCase() === trimmed.toLowerCase()
+    );
+    if (existing) {
+      showToast(`Kategori "${existing.name}" sudah ada`);
+      return existing;
+    }
+
+    setIsMutatingCategory(true);
+    let created: RizCategory = {
+      id: `cat-${uid()}`,
+      name: trimmed,
+      slug: slugifyRiz(trimmed) || `cat-${uid()}`,
+      folder_count: 0,
+    };
+
+    try {
+      const res = await api.mutateRizgraphyCategory({ action: 'create', name: trimmed });
+      if (Array.isArray(res?.categories)) {
+        const synced = normalizeRizCategories(res.categories, dataRef.current.folders);
+        const match = synced.find((c) => c.name.toLowerCase() === trimmed.toLowerCase());
+        if (match) created = match;
+        commitData((prev) => ({ ...prev, categories: synced }));
+        setIsMutatingCategory(false);
+        showToast('Kategori ditambahkan ✓');
+        return created;
+      }
+      const item = res?.data;
+      if (item && (item.id != null || item.name)) {
+        created = {
+          id: String(item.id ?? created.id),
+          name: String(item.name ?? trimmed),
+          slug: String(item.slug ?? created.slug),
+          folder_count: Number(item.folder_count ?? 0),
+        };
+      }
+    } catch {
+      // Fallback to local persistence when /api/rizgraphy/category is unavailable
+    }
+
+    commitData((prev) => ({
+      ...prev,
+      categories: [...(prev.categories || []), created],
+    }));
+    setIsMutatingCategory(false);
+    showToast('Kategori ditambahkan ✓');
+    return created;
+  };
+
+  const handleRenameCategory = async (cat: RizCategory, rawNewName: string) => {
+    const nextName = rawNewName.trim();
+    if (!nextName) {
+      showToast('Nama kategori tidak boleh kosong');
+      return;
+    }
+    if (nextName === cat.name) {
+      setEditingCatId(null);
+      return;
+    }
+    const conflict = (dataRef.current.categories || []).find(
+      (c) => c.id !== cat.id && c.name.trim().toLowerCase() === nextName.toLowerCase()
+    );
+    if (conflict) {
+      showToast(`Kategori "${conflict.name}" sudah digunakan`);
+      return;
+    }
+
+    setIsMutatingCategory(true);
+    const oldKey = cat.name.trim().toLowerCase();
+    const nextSlug = slugifyRiz(nextName) || cat.slug;
+
+    try {
+      await api.mutateRizgraphyCategory({ action: 'update', id: cat.id, name: nextName });
+    } catch {
+      // Silent local fallback if backend endpoint is unavailable
+    }
+
+    commitData((prev) => ({
+      ...prev,
+      categories: (prev.categories || []).map((c) =>
+        c.id === cat.id ? { ...c, name: nextName, slug: nextSlug } : c
+      ),
+      folders: prev.folders.map((f) =>
+        f.cat.trim().toLowerCase() === oldKey ? { ...f, cat: nextName } : f
+      ),
+    }));
+
+    setEditingCatId(null);
+    setEditingCatName('');
+    setIsMutatingCategory(false);
+    showToast('Kategori diperbarui ✓');
+  };
+
+  const handleDeleteCategory = async (cat: RizCategory) => {
+    if (!window.confirm(`Hapus kategori "${cat.name}" dari daftar kategori?`)) return;
+    setIsMutatingCategory(true);
+
+    try {
+      await api.mutateRizgraphyCategory({ action: 'delete', id: cat.id });
+    } catch {
+      // Silent local fallback
+    }
+
+    commitData((prev) => ({
+      ...prev,
+      categories: (prev.categories || []).filter((c) => c.id !== cat.id),
+    }));
+    setIsMutatingCategory(false);
+    showToast('Kategori dihapus ✓');
+  };
 
   // ---------- Render Helpers ----------
   const renderFolderCard = (f: RizFolder, idx: number) => {
@@ -1087,6 +1220,7 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
           {(
             [
               ['drive', 'Semua file'],
+              ['cat', 'Kategori'],
               ['set', 'Pengaturan'],
               ['pub', 'Publikasi'],
             ] as Array<[AdminTab, string]>
@@ -1456,6 +1590,112 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
           </div>
         )}
 
+        {tab === 'cat' && (
+          <div>
+            <h1>Kategori</h1>
+            <div className="wd" style={{ marginTop: 28 }}>
+              <form
+                className="riz-cat-add"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const created = await handleCreateCategory(newCategoryInput);
+                  if (created) setNewCategoryInput('');
+                }}
+              >
+                <label className="f">
+                  <span>Tambah Kategori Baru</span>
+                  <input
+                    type="text"
+                    placeholder="Mis. Wedding, Prewedding, Wisuda…"
+                    value={newCategoryInput}
+                    onChange={(e) => setNewCategoryInput(e.target.value)}
+                    disabled={isMutatingCategory}
+                  />
+                </label>
+                <button type="submit" className="bt" disabled={isMutatingCategory}>
+                  Tambah
+                </button>
+              </form>
+
+              {masterCategories.length > 0 ? (
+                <div className="riz-cat-list">
+                  {masterCategories.map((cat) => {
+                    const isEditing = editingCatId === cat.id;
+                    return (
+                      <div key={cat.id} className="riz-cat-row">
+                        {isEditing ? (
+                          <div className="riz-cat-edit">
+                            <input
+                              type="text"
+                              autoFocus
+                              value={editingCatName}
+                              onChange={(e) => setEditingCatName(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleRenameCategory(cat, editingCatName);
+                                } else if (e.key === 'Escape') {
+                                  setEditingCatId(null);
+                                }
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className="bt"
+                              disabled={isMutatingCategory}
+                              onClick={() => handleRenameCategory(cat, editingCatName)}
+                            >
+                              Simpan
+                            </button>
+                            <button
+                              type="button"
+                              className="bt o"
+                              onClick={() => setEditingCatId(null)}
+                            >
+                              Batal
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="riz-cat-meta">
+                              <b>{cat.name}</b>
+                              <small>
+                                {cat.folder_count ?? 0} project · slug: {cat.slug} · id: {cat.id}
+                              </small>
+                            </div>
+                            <div className="riz-cat-acts">
+                              <button
+                                type="button"
+                                disabled={isMutatingCategory}
+                                onClick={() => {
+                                  setEditingCatId(cat.id);
+                                  setEditingCatName(cat.name);
+                                }}
+                              >
+                                Ganti Nama
+                              </button>
+                              <button
+                                type="button"
+                                className="del"
+                                disabled={isMutatingCategory}
+                                onClick={() => handleDeleteCategory(cat)}
+                              >
+                                Hapus
+                              </button>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="em">Belum ada kategori tersimpan.</p>
+              )}
+            </div>
+          </div>
+        )}
+
         {tab === 'set' && (
           <div>
             <h1>Pengaturan</h1>
@@ -1647,20 +1887,78 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
                     />
                   </label>
                   <div className="cols">
-                    <label className="f">
-                      <span>Kategori / kegiatan</span>
+                    <div className="f">
+                      <div className="riz-cat-head-row">
+                        <span>Kategori / kegiatan</span>
+                        <button
+                          type="button"
+                          className="riz-cat-manage"
+                          onClick={() => {
+                            setModal(null);
+                            setTab('cat');
+                            window.scrollTo(0, 0);
+                          }}
+                        >
+                          Kelola Kategori
+                        </button>
+                      </div>
                       <input
                         type="text"
-                        list="riz-cats-list"
+                        placeholder="Ketik atau pilih kategori di bawah…"
                         value={folderCat}
                         onChange={(e) => setFolderCat(e.target.value)}
                       />
-                      <datalist id="riz-cats-list">
-                        {allCategories.map((c) => (
-                          <option key={c} value={c} />
-                        ))}
-                      </datalist>
-                    </label>
+                      {masterCategories.length > 0 && (
+                        <div className="riz-cat-pills" aria-label="Pilihan cepat kategori">
+                          {masterCategories.map((c) => {
+                            const active =
+                              folderCat.trim().toLowerCase() === c.name.trim().toLowerCase();
+                            return (
+                              <button
+                                key={c.id}
+                                type="button"
+                                className={`riz-cat-pill${active ? ' on' : ''}`}
+                                onClick={() => setFolderCat(c.name)}
+                              >
+                                {c.name}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                      <div className="riz-cat-quick">
+                        <input
+                          type="text"
+                          placeholder="Kategori baru…"
+                          value={modalQuickCategory}
+                          onChange={(e) => setModalQuickCategory(e.target.value)}
+                          onKeyDown={async (e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              const created = await handleCreateCategory(modalQuickCategory);
+                              if (created) {
+                                setFolderCat(created.name);
+                                setModalQuickCategory('');
+                              }
+                            }
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="bt o"
+                          disabled={isMutatingCategory}
+                          onClick={async () => {
+                            const created = await handleCreateCategory(modalQuickCategory);
+                            if (created) {
+                              setFolderCat(created.name);
+                              setModalQuickCategory('');
+                            }
+                          }}
+                        >
+                          + Buat Kategori Baru
+                        </button>
+                      </div>
+                    </div>
                     <label className="f">
                       <span>Tanggal</span>
                       <input

@@ -301,15 +301,37 @@ export const api = {
   },
 
   async getRizgraphy() {
-    return this.get<{ success?: boolean; data?: any; site?: any; folders?: any[] }>('/api/rizgraphy/read', {
-      timeout: 12000,
-    });
+    return this.get<{ success?: boolean; data?: any; site?: any; folders?: any[]; categories?: any[] }>(
+      '/api/rizgraphy/read',
+      {
+        timeout: 12000,
+      }
+    );
   },
 
   async saveRizgraphy(payload: any) {
     return this.post<{ success?: boolean; data?: any; message?: string }>('/api/rizgraphy/save', payload, {
       timeout: 20000,
     });
+  },
+
+  async getRizgraphyCategories() {
+    return this.get<{ success?: boolean; data?: any[]; categories?: any[] }>('/api/rizgraphy/category', {
+      timeout: 10000,
+    });
+  },
+
+  async mutateRizgraphyCategory(
+    payload:
+      | { action: 'create'; name: string }
+      | { action: 'update'; id: string | number; name: string }
+      | { action: 'delete'; id: string | number }
+  ) {
+    return this.post<{ success?: boolean; data?: any; categories?: any[]; message?: string }>(
+      '/api/rizgraphy/category',
+      payload,
+      { timeout: 12000 }
+    );
   },
 
   async createRizgraphyFolder(payload: {

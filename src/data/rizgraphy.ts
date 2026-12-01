@@ -43,6 +43,13 @@ export interface RizFolder {
   items: RizItem[];
 }
 
+export interface RizCategory {
+  id: string;
+  name: string;
+  slug: string;
+  folder_count?: number;
+}
+
 export interface RizSiteConfig {
   tagline: string;
   lead: string;
@@ -57,6 +64,7 @@ export interface RizSiteConfig {
 export interface RizData {
   site: RizSiteConfig;
   folders: RizFolder[];
+  categories: RizCategory[];
 }
 
 export const RIZ_STORAGE_KEY = 'rizgraphy_data_v1';
@@ -109,9 +117,17 @@ export const DEFAULT_RIZ_FOLDERS: RizFolder[] = DEMO_ROWS.map((a, i) => ({
   items: [],
 }));
 
+export const DEFAULT_RIZ_CATEGORIES: RizCategory[] = [
+  { id: 'cat-wedding', name: 'Wedding', slug: 'wedding', folder_count: 1 },
+  { id: 'cat-prewedding', name: 'Prewedding', slug: 'prewedding', folder_count: 1 },
+  { id: 'cat-event', name: 'Event', slug: 'event', folder_count: 1 },
+  { id: 'cat-komersial', name: 'Komersial', slug: 'komersial', folder_count: 1 },
+];
+
 export const DEFAULT_RIZ_DATA: RizData = {
   site: { ...DEFAULT_RIZ_SITE },
   folders: DEFAULT_RIZ_FOLDERS,
+  categories: DEFAULT_RIZ_CATEGORIES,
 };
 
 export function uid(): string {
@@ -123,6 +139,56 @@ export function slugifyRiz(name: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
+}
+
+export function normalizeRizCategories(
+  rawCategories: any,
+  folders: RizFolder[] = []
+): RizCategory[] {
+  const countFolders = (catName: string) => {
+    const key = catName.trim().toLowerCase();
+    return folders.filter((f) => f.cat.trim().toLowerCase() === key).length;
+  };
+
+  if (Array.isArray(rawCategories)) {
+    const seen = new Set<string>();
+    const list: RizCategory[] = [];
+    rawCategories.forEach((c: any, idx: number) => {
+      const name = String(typeof c === 'string' ? c : c?.name ?? '').trim();
+      if (!name) return;
+      const key = name.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      list.push({
+        id: String(typeof c === 'object' && c?.id != null ? c.id : `cat-${idx}-${slugifyRiz(name)}`),
+        name,
+        slug: String(typeof c === 'object' && c?.slug ? c.slug : slugifyRiz(name)),
+        folder_count:
+          typeof c === 'object' && c?.folder_count !== undefined
+            ? Number(c.folder_count)
+            : countFolders(name),
+      });
+    });
+    return list;
+  }
+
+  // Fallback when legacy storage lacks categories field: derive from folders
+  const derived: RizCategory[] = [];
+  const seen = new Set<string>();
+  folders.forEach((f, idx) => {
+    const name = f.cat.trim();
+    if (!name) return;
+    const key = name.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    derived.push({
+      id: `cat-${idx}-${slugifyRiz(name)}`,
+      name,
+      slug: slugifyRiz(name),
+      folder_count: countFolders(name),
+    });
+  });
+  return derived;
 }
 
 export function normalizeRizData(raw: any): RizData {
@@ -155,12 +221,18 @@ export function normalizeRizData(raw: any): RizData {
       : [],
   }));
 
+  const categories = normalizeRizCategories(
+    payload?.categories ?? raw?.categories,
+    folders
+  );
+
   return {
     site: {
       ...DEFAULT_RIZ_SITE,
       ...siteRaw,
     },
     folders,
+    categories,
   };
 }
 
@@ -190,18 +262,43 @@ export function saveLocalRizData(data: RizData): void {
 
 export async function fetchRizData(): Promise<RizData> {
   const local = loadLocalRizData();
-  try {
-    const res = await api.getRizgraphy();
+  let nextData = local;
+
+  const [siteResult, catResult] = await Promise.allSettled([
+    api.getRizgraphy(),
+    api.getRizgraphyCategories(),
+  ]);
+
+  if (siteResult.status === 'fulfilled') {
+    const res = siteResult.value;
     const candidate = res?.data ?? res;
     if (candidate && (candidate.site || Array.isArray(candidate.folders))) {
-      const normalized = normalizeRizData(candidate);
-      saveLocalRizData(normalized);
-      return normalized;
+      nextData = normalizeRizData(candidate);
     }
-  } catch {
-    // Fallback silently to localStorage/demo if backend endpoint is unavailable
   }
-  return local;
+
+  if (catResult.status === 'fulfilled') {
+    const catRes = catResult.value;
+    const rawCatList = Array.isArray(catRes)
+      ? catRes
+      : Array.isArray(catRes?.data)
+        ? catRes.data
+        : Array.isArray(catRes?.categories)
+          ? catRes.categories
+          : null;
+    if (rawCatList) {
+      nextData = {
+        ...nextData,
+        categories: normalizeRizCategories(rawCatList, nextData.folders),
+      };
+    }
+  }
+
+  if (siteResult.status === 'fulfilled' || catResult.status === 'fulfilled') {
+    saveLocalRizData(nextData);
+  }
+
+  return nextData;
 }
 
 export async function persistRizData(data: RizData): Promise<void> {
