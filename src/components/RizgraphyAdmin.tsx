@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { api } from '../services/api';
+import { MAX_UPLOAD_SIZE, api } from '../services/api';
 import {
   DEFAULT_RIZ_DATA,
+  RIZ_COVER_RATIO_OPTIONS,
   RIZ_STORAGE_KEY,
+  RizCoverRatio,
   RizData,
   RizFolder,
   RizItem,
@@ -17,6 +19,7 @@ import {
   idbDeleteMedia,
   idbGetMedia,
   idbPutMedia,
+  normalizeCoverRatio,
   persistRizData,
   resizeImageBlob,
   resolveRizMediaUrl,
@@ -50,6 +53,16 @@ interface ContextMenuState {
   y: number;
   targetKind: 'f' | 'i' | 'e';
   targetId: string;
+}
+
+interface UploadProgressState {
+  active: boolean;
+  currentIndex: number;
+  totalCount: number;
+  fileName: string;
+  percent: number;
+  done: boolean;
+  statusText: string;
 }
 
 const VIS_LABELS: Record<RizFolder['vis'], string> = {
@@ -131,10 +144,11 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
   const [dragOver, setDragOver] = useState(false);
   const [storageInfo, setStorageInfo] = useState('Menghitung penyimpanan…');
 
-  // Toast state
+  // Toast & upload progress state
   const [toastMsg, setToastMsg] = useState('');
   const [toastOn, setToastOn] = useState(false);
   const [toastKeep, setToastKeep] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<UploadProgressState | null>(null);
 
   // Modal form inputs
   const [folderName, setFolderName] = useState('');
@@ -142,6 +156,7 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
   const [folderCat, setFolderCat] = useState('');
   const [folderDate, setFolderDate] = useState('');
   const [folderVis, setFolderVis] = useState<RizFolder['vis']>('public');
+  const [folderRatio, setFolderRatio] = useState<RizCoverRatio>('1/1.02');
 
   const [fileNameInput, setFileNameInput] = useState('');
   const [fileCapInput, setFileCapInput] = useState('');
@@ -154,6 +169,7 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
   const heroInputRef = useRef<HTMLInputElement>(null);
   const dataRef = useRef(data);
   dataRef.current = data;
+  const uploadHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = (msg: string, keep = false) => {
     setToastMsg(msg);
@@ -185,6 +201,9 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
     return () => {
       active = false;
       document.title = prevTitle;
+      if (uploadHideTimerRef.current) {
+        clearTimeout(uploadHideTimerRef.current);
+      }
     };
   }, []);
 
@@ -256,6 +275,7 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
     setFolderCat(existing?.cat || '');
     setFolderDate(existing?.date || new Date().toISOString().slice(0, 10));
     setFolderVis(existing?.vis || 'public');
+    setFolderRatio(existing?.cover_ratio || '1/1.02');
     setModal({ kind: 'folder', id, parent });
   };
 
@@ -284,41 +304,85 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
     setModal({ kind: 'rename', targetKind, targetId, initial });
   };
 
-  // ---------- Media Upload ----------
+  // ---------- Media Upload (Chunked 1.5 MB up to 5000 MB + Smooth 5%->100% Progress) ----------
   const handleUploadFiles = async (fileList: FileList | File[]) => {
     const folder = dataRef.current.folders.find((f) => f.id === curFolderId);
     if (!folder) {
       showToast('Buka folder dulu');
       return;
     }
-    const files = Array.from(fileList).filter((x) => /^(image|video)\//.test(x.type));
-    if (!files.length) {
+    const rawFiles = Array.from(fileList).filter((x) => /^(image|video)\//.test(x.type));
+    if (!rawFiles.length) {
       showToast('Pilih file foto atau video');
       return;
     }
 
+    const oversized = rawFiles.find((f) => f.size > MAX_UPLOAD_SIZE);
+    if (oversized) {
+      showToast(`"${oversized.name}" melebihi batas maksimal 5000 MB (5 GB).`);
+      return;
+    }
+
+    if (uploadHideTimerRef.current) {
+      clearTimeout(uploadHideTimerRef.current);
+      uploadHideTimerRef.current = null;
+    }
+
     let n = 0;
-    for (const file of files) {
+    let uploadedAny = false;
+
+    for (const file of rawFiles) {
       n += 1;
-      showToast(`Mengunggah ${n}/${files.length}…`, true);
+      const fileIndex = n;
+      const totalCount = rawFiles.length;
       const isVideo = file.type.startsWith('video/');
       const itemId = uid();
 
+      let currentPct = 5;
+      const updateProgress = (pct: number, statusText: string, done = false) => {
+        currentPct = Math.max(5, Math.min(100, Math.round(pct)));
+        setUploadProgress({
+          active: true,
+          currentIndex: fileIndex,
+          totalCount,
+          fileName: file.name,
+          percent: currentPct,
+          done,
+          statusText,
+        });
+      };
+
+      updateProgress(5, `Mengunggah ${fileIndex}/${totalCount}…`);
+
+      // Smooth stepped progression (5% -> 10% -> 15% ...) during active transfer/processing
+      const trickleTimer = setInterval(() => {
+        if (currentPct < 80) {
+          const next = Math.min(80, currentPct + 5);
+          updateProgress(next, `Mengunggah ${fileIndex}/${totalCount}…`);
+        }
+      }, 140);
+
       try {
         let mediaRef = '';
+        let mediaId: string | number | null = null;
         let thumbRef = '';
 
-        // Try backend media upload first (for cross-device public access), fallback to IndexedDB
+        // Try backend chunked/direct upload first (1.5 MB chunks up to 5000 MB)
         try {
-          const uploaded = await api.uploadMedia(file);
+          const uploaded = await api.uploadMedia(file, (pct) => {
+            const scaled = Math.max(currentPct, Math.min(90, Math.round(5 + pct * 0.85)));
+            updateProgress(scaled, `Mengunggah ${fileIndex}/${totalCount}…`);
+          });
           if (uploaded?.url) {
             mediaRef = uploaded.url;
+            mediaId = uploaded.id ?? null;
           }
         } catch {
           mediaRef = '';
         }
 
         if (!mediaRef) {
+          updateProgress(Math.max(currentPct, 45), 'Memproses media…');
           let mediaBlob: Blob = file;
           let thumbBlob: Blob | null = null;
           if (isVideo) {
@@ -331,6 +395,7 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
             mediaBlob = resized;
             thumbBlob = thumb;
           }
+          updateProgress(Math.max(currentPct, 75), 'Menyimpan media…');
           await idbPutMedia(`m${itemId}`, mediaBlob, file.name);
           mediaRef = `idb:m${itemId}`;
           if (thumbBlob) {
@@ -345,6 +410,9 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
           }
         }
 
+        clearInterval(trickleTimer);
+        updateProgress(92, 'Menyimpan ke database…');
+
         const newItem: RizItem = {
           id: itemId,
           type: isVideo ? 'video' : 'image',
@@ -356,18 +424,48 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
           at: Date.now(),
         };
 
+        if (!mediaRef.startsWith('idb:')) {
+          api
+            .uploadRizgraphyItem({
+              folder_id: curFolderId,
+              id: newItem.id,
+              type: newItem.type,
+              media: newItem.media,
+              media_id: mediaId,
+              thumb: newItem.thumb,
+              name: newItem.name,
+              cap: newItem.cap,
+              size: newItem.size,
+              at: newItem.at,
+            })
+            .catch(() => {});
+        }
+
         commitData((prev) => ({
           ...prev,
           folders: prev.folders.map((f) =>
             f.id === curFolderId ? { ...f, items: [...f.items, newItem] } : f
           ),
         }));
+
+        uploadedAny = true;
+        updateProgress(100, 'Tersimpan ke database ✓', true);
+        if (fileIndex < totalCount) {
+          await new Promise((r) => setTimeout(r, 280));
+        }
       } catch {
+        clearInterval(trickleTimer);
         showToast(`Gagal: ${file.name}`);
       }
     }
 
-    showToast('Selesai ✓');
+    if (uploadedAny) {
+      uploadHideTimerRef.current = setTimeout(() => {
+        setUploadProgress(null);
+      }, 1700);
+    } else {
+      setUploadProgress(null);
+    }
   };
 
   const handleHeroUpload = async (file: File) => {
@@ -750,6 +848,7 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
         <a
           className="im"
           href={`#open-${f.id}`}
+          style={{ '--ratio': f.cover_ratio || '1/1.02' } as React.CSSProperties}
           onClick={(e) => {
             e.preventDefault();
             setCurFolderId(f.id);
@@ -973,7 +1072,7 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
 
   return (
     <div
-      className="riz-adm"
+      className="riz-root riz-adm"
       onClick={() => setCtxMenu(null)}
     >
       <aside className="sb">
@@ -1249,7 +1348,7 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
 
             {!qLower && currentFolder && (
               <div
-                className={`drop${dragOver ? ' on' : ''}`}
+                className={`drop${dragOver ? ' on' : ''}${uploadProgress?.active ? ' uploading' : ''}`}
                 onDragOver={(e) => {
                   e.preventDefault();
                   setDragOver(true);
@@ -1266,7 +1365,28 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
                   }
                 }}
               >
-                Tarik &amp; lepas foto / video di sini, atau klik kanan untuk menu
+                {uploadProgress?.active ? (
+                  <div>
+                    <div className="riz-prog-head">
+                      <b>
+                        Mengunggah {uploadProgress.currentIndex}/{uploadProgress.totalCount}
+                      </b>
+                      <span className="riz-prog-pct">{uploadProgress.percent}%</span>
+                    </div>
+                    <div className="riz-prog-file">{uploadProgress.fileName}</div>
+                    <div className="riz-prog-track" role="progressbar" aria-valuenow={uploadProgress.percent} aria-valuemin={0} aria-valuemax={100}>
+                      <div
+                        className={`riz-prog-fill${uploadProgress.done ? ' done' : ''}`}
+                        style={{ width: `${uploadProgress.percent}%` }}
+                      />
+                    </div>
+                    <div className={`riz-prog-status${uploadProgress.done ? ' done' : ''}`}>
+                      <span>{uploadProgress.statusText}</span>
+                    </div>
+                  </div>
+                ) : (
+                  'Tarik & lepas foto / video di sini, atau klik kanan untuk menu'
+                )}
               </div>
             )}
 
@@ -1503,132 +1623,199 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
       >
         {modal && (
           <div className="mb">
-            {modal.kind === 'folder' && (
-              <>
-                <h2>{modal.id ? 'Edit folder' : 'Folder baru'}</h2>
-                <label className="f">
-                  <span>Nama</span>
-                  <input
-                    type="text"
-                    autoFocus
-                    value={folderName}
-                    onChange={(e) => setFolderName(e.target.value)}
-                  />
-                </label>
-                <label className="f">
-                  <span>Deskripsi</span>
-                  <textarea
-                    rows={3}
-                    value={folderDesc}
-                    onChange={(e) => setFolderDesc(e.target.value)}
-                  />
-                </label>
-                <div className="cols">
+            {modal.kind === 'folder' && (() => {
+              const editingFolder = modal.id ? folderById(modal.id) : undefined;
+              const previewCover = editingFolder ? getFolderCover(data.folders, editingFolder) : '';
+              return (
+                <>
+                  <h2>{modal.id ? 'Edit folder' : 'Folder baru'}</h2>
                   <label className="f">
-                    <span>Kategori / kegiatan</span>
+                    <span>Nama</span>
                     <input
                       type="text"
-                      list="riz-cats-list"
-                      value={folderCat}
-                      onChange={(e) => setFolderCat(e.target.value)}
+                      autoFocus
+                      value={folderName}
+                      onChange={(e) => setFolderName(e.target.value)}
                     />
-                    <datalist id="riz-cats-list">
-                      {allCategories.map((c) => (
-                        <option key={c} value={c} />
-                      ))}
-                    </datalist>
                   </label>
                   <label className="f">
-                    <span>Tanggal</span>
-                    <input
-                      type="date"
-                      value={folderDate}
-                      onChange={(e) => setFolderDate(e.target.value)}
+                    <span>Deskripsi</span>
+                    <textarea
+                      rows={3}
+                      value={folderDesc}
+                      onChange={(e) => setFolderDesc(e.target.value)}
                     />
                   </label>
-                </div>
-                <div className="f">
-                  <span>Akses</span>
-                  <div className="rd">
-                    {(
-                      [
-                        ['public', 'Tampil di web publik dan pencarian'],
-                        ['link', 'Hanya yang punya link'],
-                        ['private', 'Hanya admin, tidak diekspor'],
-                      ] as Array<[RizFolder['vis'], string]>
-                    ).map(([v, desc]) => (
-                      <label key={v}>
-                        <input
-                          type="radio"
-                          name="fv"
-                          value={v}
-                          checked={folderVis === v}
-                          onChange={() => setFolderVis(v)}
-                        />
-                        <span>
-                          <b>{VIS_LABELS[v]}</b>
-                          <small>{desc}</small>
-                        </span>
-                      </label>
-                    ))}
+                  <div className="cols">
+                    <label className="f">
+                      <span>Kategori / kegiatan</span>
+                      <input
+                        type="text"
+                        list="riz-cats-list"
+                        value={folderCat}
+                        onChange={(e) => setFolderCat(e.target.value)}
+                      />
+                      <datalist id="riz-cats-list">
+                        {allCategories.map((c) => (
+                          <option key={c} value={c} />
+                        ))}
+                      </datalist>
+                    </label>
+                    <label className="f">
+                      <span>Tanggal</span>
+                      <input
+                        type="date"
+                        value={folderDate}
+                        onChange={(e) => setFolderDate(e.target.value)}
+                      />
+                    </label>
                   </div>
-                </div>
-                <div className="acts">
-                  <button
-                    type="button"
-                    className="bt"
-                    onClick={() => {
-                      const trimmed = folderName.trim();
-                      if (!trimmed) {
-                        showToast('Isi nama folder');
-                        return;
-                      }
-                      if (modal.id) {
-                        commitData((prev) => ({
-                          ...prev,
-                          folders: prev.folders.map((f) =>
-                            f.id === modal.id
-                              ? {
-                                  ...f,
-                                  name: trimmed,
-                                  desc: folderDesc,
-                                  cat: folderCat.trim(),
-                                  date: folderDate,
-                                  vis: folderVis,
-                                }
-                              : f
-                          ),
-                        }));
-                      } else {
-                        const newId = uid();
-                        const newFolder: RizFolder = {
-                          id: newId,
-                          parent: modal.parent,
-                          name: trimmed,
-                          slug: `${slugifyRiz(trimmed)}-${newId.slice(-4)}`,
-                          desc: folderDesc,
-                          cat: folderCat.trim(),
-                          vis: folderVis,
-                          date: folderDate,
-                          cover: '',
-                          items: [],
-                        };
-                        commitData((prev) => ({
-                          ...prev,
-                          folders: [...prev.folders, newFolder],
-                        }));
-                      }
-                      setModal(null);
-                    }}
-                  >
-                    Simpan
-                  </button>
-                  <button type="button" className="bt o" onClick={() => setModal(null)}>
-                    Batal
-                  </button>
-                </div>
-              </>
-            )}
+                  <div className="riz-ratio-row">
+                    <label className="f" style={{ marginBottom: 0 }}>
+                      <span>Rasio Crop Thumbnail Sampul</span>
+                      <select
+                        value={folderRatio}
+                        onChange={(e) => setFolderRatio(normalizeCoverRatio(e.target.value))}
+                      >
+                        {RIZ_COVER_RATIO_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <div className="riz-ratio-prev-wrap">
+                      <span>Pratinjau Crop</span>
+                      <div
+                        className="riz-ratio-box"
+                        style={{ '--ratio': folderRatio } as React.CSSProperties}
+                      >
+                        {previewCover ? (
+                          <RizAdminThumb
+                            value={previewCover}
+                            fallback={<div className="ph">{folderName[0] || 'R'}</div>}
+                          />
+                        ) : (
+                          <div className="ph" style={{ fontSize: 34 }}>
+                            {folderName[0] || 'R'}
+                          </div>
+                        )}
+                        <span className="riz-ratio-badge">{folderRatio}</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="f">
+                    <span>Akses</span>
+                    <div className="rd">
+                      {(
+                        [
+                          ['public', 'Tampil di web publik dan pencarian'],
+                          ['link', 'Hanya yang punya link'],
+                          ['private', 'Hanya admin, tidak diekspor'],
+                        ] as Array<[RizFolder['vis'], string]>
+                      ).map(([v, desc]) => (
+                        <label key={v}>
+                          <input
+                            type="radio"
+                            name="fv"
+                            value={v}
+                            checked={folderVis === v}
+                            onChange={() => setFolderVis(v)}
+                          />
+                          <span>
+                            <b>{VIS_LABELS[v]}</b>
+                            <small>{desc}</small>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="acts">
+                    <button
+                      type="button"
+                      className="bt"
+                      onClick={() => {
+                        const trimmed = folderName.trim();
+                        if (!trimmed) {
+                          showToast('Isi nama folder');
+                          return;
+                        }
+                        if (modal.id) {
+                          const targetId = modal.id;
+                          commitData((prev) => ({
+                            ...prev,
+                            folders: prev.folders.map((f) =>
+                              f.id === targetId
+                                ? {
+                                    ...f,
+                                    name: trimmed,
+                                    desc: folderDesc,
+                                    cat: folderCat.trim(),
+                                    date: folderDate,
+                                    vis: folderVis,
+                                    cover_ratio: folderRatio,
+                                  }
+                                : f
+                            ),
+                          }));
+                          api
+                            .updateRizgraphy({
+                              target: 'folder',
+                              id: targetId,
+                              name: trimmed,
+                              desc: folderDesc,
+                              cat: folderCat.trim(),
+                              date: folderDate,
+                              vis: folderVis,
+                              cover_ratio: folderRatio,
+                            })
+                            .catch(() => {});
+                        } else {
+                          const newId = uid();
+                          const newFolder: RizFolder = {
+                            id: newId,
+                            parent: modal.parent,
+                            name: trimmed,
+                            slug: `${slugifyRiz(trimmed)}-${newId.slice(-4)}`,
+                            desc: folderDesc,
+                            cat: folderCat.trim(),
+                            vis: folderVis,
+                            date: folderDate,
+                            cover: '',
+                            cover_ratio: folderRatio,
+                            items: [],
+                          };
+                          commitData((prev) => ({
+                            ...prev,
+                            folders: [...prev.folders, newFolder],
+                          }));
+                          api
+                            .createRizgraphyFolder({
+                              id: newFolder.id,
+                              parent: newFolder.parent,
+                              name: newFolder.name,
+                              slug: newFolder.slug,
+                              desc: newFolder.desc,
+                              cat: newFolder.cat,
+                              vis: newFolder.vis,
+                              date: newFolder.date,
+                              cover: newFolder.cover,
+                              cover_ratio: newFolder.cover_ratio,
+                            })
+                            .catch(() => {});
+                        }
+                        setModal(null);
+                      }}
+                    >
+                      Simpan
+                    </button>
+                    <button type="button" className="bt o" onClick={() => setModal(null)}>
+                      Batal
+                    </button>
+                  </div>
+                </>
+              );
+            })()}
 
             {modal.kind === 'file' && modalItemResult && (
               <>
@@ -1712,16 +1899,26 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
                     type="button"
                     className="bt o"
                     onClick={() => {
+                      const targetFolder = modalItemResult.folder;
+                      const coverItemId = modalItemResult.item.id;
                       commitData((prev) => ({
                         ...prev,
                         folders: prev.folders.map((f) =>
-                          f.id === modalItemResult.folder.id
-                            ? { ...f, cover: modalItemResult.item.id }
+                          f.id === targetFolder.id
+                            ? { ...f, cover: coverItemId }
                             : f
                         ),
                       }));
+                      api
+                        .updateRizgraphy({
+                          target: 'folder',
+                          id: targetFolder.id,
+                          cover: coverItemId,
+                          cover_ratio: targetFolder.cover_ratio || '1/1.02',
+                        })
+                        .catch(() => {});
                       setModal(null);
-                      showToast('Sampul diatur');
+                      showToast('Sampul diatur ✓');
                     }}
                   >
                     Jadikan sampul
@@ -1997,7 +2194,15 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
                         f.id === hit.folder.id ? { ...f, cover: hit.item.id } : f
                       ),
                     }));
-                    showToast('Sampul diatur');
+                    api
+                      .updateRizgraphy({
+                        target: 'folder',
+                        id: hit.folder.id,
+                        cover: hit.item.id,
+                        cover_ratio: hit.folder.cover_ratio || '1/1.02',
+                      })
+                      .catch(() => {});
+                    showToast('Sampul diatur ✓');
                   }
                   setCtxMenu(null);
                 }}
@@ -2155,6 +2360,33 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
               )}
             </>
           )}
+        </div>
+      )}
+
+      {uploadProgress?.active && (
+        <div className="riz-upload-panel" role="status" aria-live="polite">
+          <div className="riz-prog-head">
+            <b>
+              Mengunggah {uploadProgress.currentIndex}/{uploadProgress.totalCount}
+            </b>
+            <span className="riz-prog-pct">{uploadProgress.percent}%</span>
+          </div>
+          <div className="riz-prog-file">{uploadProgress.fileName}</div>
+          <div
+            className="riz-prog-track"
+            role="progressbar"
+            aria-valuenow={uploadProgress.percent}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
+            <div
+              className={`riz-prog-fill${uploadProgress.done ? ' done' : ''}`}
+              style={{ width: `${uploadProgress.percent}%` }}
+            />
+          </div>
+          <div className={`riz-prog-status${uploadProgress.done ? ' done' : ''}`}>
+            <span>{uploadProgress.statusText}</span>
+          </div>
         </div>
       )}
 

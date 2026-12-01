@@ -428,7 +428,10 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
         href={`#/p/${f.slug}`}
         style={{ '--i': idx } as React.CSSProperties}
       >
-        <div className="pi">
+        <div
+          className="pi"
+          style={{ '--ratio': f.cover_ratio || '1/1.02' } as React.CSSProperties}
+        >
           {coverSrc ? (
             <RizMediaImg value={coverSrc} alt={f.name} />
           ) : (
@@ -459,7 +462,7 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
     lightboxIdx !== null && detailItems[lightboxIdx] ? detailItems[lightboxIdx] : null;
 
   return (
-    <div className={`riz-pub${cursorMode.enabled ? ' cc' : ''}`} ref={rootRef}>
+    <div className={`riz-root riz-pub${cursorMode.enabled ? ' cc' : ''}`} ref={rootRef}>
       <div
         className={`cur${cursorMode.on ? ' on' : ''}${cursorMode.big ? ' big' : ''}`}
         ref={curRef}

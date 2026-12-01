@@ -11,6 +11,24 @@ export interface RizItem {
   at: number;
 }
 
+export type RizCoverRatio = '1/1.02' | '1/1' | '4/5' | '3/4' | '16/10';
+
+export const RIZ_COVER_RATIO_OPTIONS: Array<{ value: RizCoverRatio; label: string }> = [
+  { value: '1/1.02', label: '1/1.02 — Kotak Editorial Default (Rizgraphy)' },
+  { value: '1/1', label: '1/1 — Persegi (1:1)' },
+  { value: '4/5', label: '4/5 — Potret (4:5)' },
+  { value: '3/4', label: '3/4 — Klasik Potret (3:4)' },
+  { value: '16/10', label: '16/10 — Lanskap Lebar (16:10)' },
+];
+
+export function normalizeCoverRatio(raw?: string | null): RizCoverRatio {
+  const val = String(raw ?? '').replace(/\s+/g, '');
+  if (val === '1/1' || val === '4/5' || val === '3/4' || val === '16/10' || val === '1/1.02') {
+    return val;
+  }
+  return '1/1.02';
+}
+
 export interface RizFolder {
   id: string;
   parent: string;
@@ -21,6 +39,7 @@ export interface RizFolder {
   vis: 'public' | 'link' | 'private';
   date: string;
   cover: string;
+  cover_ratio: RizCoverRatio;
   items: RizItem[];
 }
 
@@ -86,6 +105,7 @@ export const DEFAULT_RIZ_FOLDERS: RizFolder[] = DEMO_ROWS.map((a, i) => ({
   vis: 'public',
   date: a[2],
   cover: '',
+  cover_ratio: '1/1.02',
   items: [],
 }));
 
@@ -120,6 +140,7 @@ export function normalizeRizData(raw: any): RizData {
     vis: f?.vis === 'private' || f?.vis === 'link' ? f.vis : 'public',
     date: String(f?.date ?? ''),
     cover: String(f?.cover ?? ''),
+    cover_ratio: normalizeCoverRatio(f?.cover_ratio || f?.ratio),
     items: Array.isArray(f?.items)
       ? f.items.map((it: any, iIdx: number) => ({
           id: String(it?.id ?? `it-${idx}-${iIdx}`),
@@ -336,7 +357,7 @@ export function getRizTree(folders: RizFolder[], folder: RizFolder): RizFolder[]
 
 export function getFolderCover(folders: RizFolder[], folder: RizFolder): string {
   const chosen = folder.items.find((i) => i.id === folder.cover) || folder.items[0];
-  if (chosen) return chosen.thumb || chosen.media;
+  if (chosen) return chosen.thumb || (chosen.type === 'image' ? chosen.media : '');
   for (const kid of getRizKids(folders, folder.id)) {
     const c = getFolderCover(folders, kid);
     if (c) return c;

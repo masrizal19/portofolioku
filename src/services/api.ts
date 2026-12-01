@@ -312,6 +312,50 @@ export const api = {
     });
   },
 
+  async createRizgraphyFolder(payload: {
+    id?: string;
+    parent?: string;
+    name: string;
+    slug: string;
+    desc?: string;
+    cat?: string;
+    vis?: 'public' | 'link' | 'private';
+    date?: string;
+    cover?: string;
+    cover_ratio?: string;
+  }) {
+    return this.post<{ success?: boolean; data?: any; message?: string }>('/api/rizgraphy/create', payload, {
+      timeout: 15000,
+    });
+  },
+
+  async updateRizgraphy(payload: {
+    target: 'folder' | 'item' | 'site';
+    id?: string;
+    [key: string]: any;
+  }) {
+    return this.post<{ success?: boolean; data?: any; message?: string }>('/api/rizgraphy/update', payload, {
+      timeout: 15000,
+    });
+  },
+
+  async uploadRizgraphyItem(payload: {
+    folder_id: string;
+    id: string;
+    type: 'image' | 'video';
+    media: string;
+    media_id?: string | number | null;
+    thumb?: string;
+    name: string;
+    cap?: string;
+    size?: number;
+    at?: number;
+  }) {
+    return this.post<{ success?: boolean; data?: any; message?: string }>('/api/rizgraphy/upload', payload, {
+      timeout: 15000,
+    });
+  },
+
   async checkHealth(): Promise<{ success: boolean; database?: boolean; message: string; data?: any }> {
     try {
       const res = await this.get<any>('/api/health', { timeout: 7000 });
