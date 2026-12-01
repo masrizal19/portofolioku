@@ -18,6 +18,7 @@ import {
   getRizTree,
   normalizeCoverRatio,
   normalizeRizCategories,
+  normalizeRizData,
   slugifyRiz,
   uid,
 } from '../data/rizgraphy';
@@ -387,38 +388,71 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
         clearInterval(trickleTimer);
         updateProgress(93, 'Menyimpan ke database…');
 
+        const parsedFolderId = Number(curFolderId);
+        const parsedMediaId = mediaId !== null && mediaId !== undefined ? Number(mediaId) : NaN;
+        const parsedThumbId = thumbId !== null && thumbId !== undefined ? Number(thumbId) : NaN;
+
         const uploadRes = await api.uploadRizgraphyItem({
-          folder_id: curFolderId,
-          id: itemId,
-          type: isVideo ? 'video' : 'image',
-          media: mediaRef,
-          media_id: mediaId,
-          thumb: thumbRef,
-          thumb_id: thumbId,
+          folder_id: Number.isFinite(parsedFolderId) && parsedFolderId > 0 ? parsedFolderId : curFolderId,
+          media_id:
+            Number.isFinite(parsedMediaId) && parsedMediaId > 0 ? parsedMediaId : mediaId,
+          thumb_media_id:
+            Number.isFinite(parsedThumbId) && parsedThumbId > 0 ? parsedThumbId : null,
           name: file.name,
           cap: '',
-          size: file.size,
-          at: Date.now(),
         });
 
-        const serverItem = uploadRes?.data;
-        const savedItem: RizItem = {
-          id: String(serverItem?.id ?? itemId),
-          type: isVideo ? 'video' : 'image',
-          media: resolveMediaUrl(serverItem?.media ?? serverItem?.media_url ?? mediaRef),
-          thumb: resolveMediaUrl(serverItem?.thumb ?? serverItem?.thumb_url ?? thumbRef),
-          name: String(serverItem?.name ?? file.name),
-          cap: String(serverItem?.cap ?? ''),
-          size: Number(serverItem?.size ?? file.size),
-          at: Number(serverItem?.at ?? Date.now()),
-        };
+        const resPayload = uploadRes?.data ?? uploadRes;
+        if (
+          resPayload &&
+          (Array.isArray(resPayload.folders) || Array.isArray(resPayload.categories))
+        ) {
+          const normalized = normalizeRizData(resPayload);
+          setLocalData((prev) => ({
+            site: resPayload.site ? normalized.site : prev.site,
+            folders: Array.isArray(resPayload.folders) ? normalized.folders : prev.folders,
+            categories: Array.isArray(resPayload.categories)
+              ? normalized.categories
+              : normalizeRizCategories(prev.categories, normalized.folders),
+          }));
+        } else if (resPayload?.folder && typeof resPayload.folder === 'object') {
+          const normalizedFolder = normalizeRizData({ folders: [resPayload.folder] }).folders[0];
+          setLocalData((prev) => {
+            const nextFolders = prev.folders.map((f) =>
+              f.id === curFolderId ? normalizedFolder : f
+            );
+            return {
+              ...prev,
+              folders: nextFolders,
+              categories: Array.isArray(resPayload.categories)
+                ? normalizeRizCategories(resPayload.categories, nextFolders)
+                : normalizeRizCategories(prev.categories, nextFolders),
+            };
+          });
+        } else {
+          const serverItem = resPayload?.item ?? resPayload;
+          const savedItem: RizItem = {
+            id: String(serverItem?.id ?? itemId),
+            type: serverItem?.type === 'video' || isVideo ? 'video' : 'image',
+            media: resolveMediaUrl(serverItem?.media ?? serverItem?.media_url ?? mediaRef),
+            thumb: resolveMediaUrl(serverItem?.thumb ?? serverItem?.thumb_url ?? thumbRef),
+            name: String(serverItem?.name ?? file.name),
+            cap: String(serverItem?.cap ?? ''),
+            size: Number(serverItem?.size ?? file.size),
+            at: Number(serverItem?.at ?? Date.now()),
+          };
 
-        setLocalData((prev) => ({
-          ...prev,
-          folders: prev.folders.map((f) =>
-            f.id === curFolderId ? { ...f, items: [...f.items, savedItem] } : f
-          ),
-        }));
+          setLocalData((prev) => {
+            const nextFolders = prev.folders.map((f) =>
+              f.id === curFolderId ? { ...f, items: [...f.items, savedItem] } : f
+            );
+            return {
+              ...prev,
+              folders: nextFolders,
+              categories: normalizeRizCategories(prev.categories, nextFolders),
+            };
+          });
+        }
 
         uploadedAny = true;
         updateProgress(100, 'Tersimpan ke database ✓', true);

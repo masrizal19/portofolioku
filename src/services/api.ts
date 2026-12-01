@@ -423,21 +423,29 @@ export const api = {
   },
 
   async uploadRizgraphyItem(payload: {
-    folder_id: string;
-    id: string;
-    type: 'image' | 'video';
-    media: string;
-    media_id?: string | number | null;
-    thumb?: string;
-    thumb_id?: string | number | null;
+    folder_id: number | string;
+    media_id?: number | string | null;
+    thumb_media_id?: number | null;
     name: string;
     cap?: string;
+    id?: string;
+    type?: 'image' | 'video';
+    media?: string;
+    thumb?: string;
     size?: number;
     at?: number;
   }) {
     return this.post<{ success?: boolean; data?: any; message?: string }>('/api/rizgraphy/upload', payload, {
       timeout: 15000,
     });
+  },
+
+  async trackRizgraphyShare(slug: string) {
+    return this.post<{ success?: boolean; data?: any; message?: string }>(
+      '/api/rizgraphy/share',
+      { slug },
+      { skipAuth: true, timeout: 10000 }
+    );
   },
 
   async checkHealth(): Promise<{ success: boolean; database?: boolean; message: string; data?: any }> {

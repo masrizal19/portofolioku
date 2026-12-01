@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { resolveMediaUrl } from '../services/api';
+import { api, resolveMediaUrl } from '../services/api';
 import {
   EMPTY_RIZ_DATA,
   RizData,
@@ -62,6 +62,7 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
   const firstHashLoad = useRef(true);
   const detailFolderRef = useRef<RizFolder | null>(null);
   detailFolderRef.current = detailFolder;
+  const lastTrackedSlugRef = useRef<string | null>(null);
 
   const lastFetchAtRef = useRef(0);
   const isFetchingRef = useRef(false);
@@ -326,6 +327,18 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
       const found = match ? data.folders.find((f) => f.slug === match[1]) || null : null;
 
       if (found) {
+        if (lastTrackedSlugRef.current !== found.slug) {
+          lastTrackedSlugRef.current = found.slug;
+          api.trackRizgraphyShare(found.slug).catch(() => {});
+        }
+
+        if (detailFolderRef.current?.id === found.id) {
+          setDetailFolder(found);
+          document.title = `${found.name} — RIZGRAPHY`;
+          firstHashLoad.current = false;
+          return;
+        }
+
         const openFolder = () => {
           setDetailFolder(found);
           setLightboxIdx(null);
@@ -338,21 +351,27 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
         } else {
           runWipe(openFolder);
         }
-      } else if (detailFolderRef.current) {
-        runWipe(() => {
-          setDetailFolder(null);
-          setLightboxIdx(null);
-          document.body.style.overflow = '';
-          document.title = 'RIZGRAPHY — Arsip Foto & Video';
-        });
+        firstHashLoad.current = false;
+      } else {
+        lastTrackedSlugRef.current = null;
+        if (detailFolderRef.current) {
+          runWipe(() => {
+            setDetailFolder(null);
+            setLightboxIdx(null);
+            document.body.style.overflow = '';
+            document.title = 'RIZGRAPHY — Arsip Foto & Video';
+          });
+        }
+        if (!isLoading) {
+          firstHashLoad.current = false;
+        }
       }
-      firstHashLoad.current = false;
     };
 
     applyHashRoute();
     window.addEventListener('hashchange', applyHashRoute);
     return () => window.removeEventListener('hashchange', applyHashRoute);
-  }, [data.folders]);
+  }, [data.folders, isLoading]);
 
   // Masonry reveal inside detail view
   useEffect(() => {
