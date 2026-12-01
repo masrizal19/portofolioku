@@ -12,7 +12,7 @@ import {
   getRizItemDownloadUrl,
   getRizKids,
   getRizTree,
-  triggerRizDownload,
+  triggerDownload,
 } from '../data/rizgraphy';
 
 interface RizgraphyPublicProps {
@@ -557,16 +557,15 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
   };
 
   const handleDownloadItem = (item: RizItem) => {
-    showToast('Mengunduh file asli…');
-    triggerRizDownload(getRizItemDownloadUrl(item.id), item.name);
+    const fileName = (item.name || item.cap || 'file').trim();
+    showToast(`Mengunduh ${fileName}…`);
+    triggerDownload(getRizItemDownloadUrl(item.id), fileName);
   };
 
   const handleDownloadFolderZip = (folder: RizFolder) => {
-    showToast('Menyiapkan arsip ZIP folder…');
-    triggerRizDownload(
-      getRizFolderZipDownloadUrl(folder.id),
-      `${folder.slug || folder.name || 'rizgraphy-folder'}.zip`
-    );
+    const zipName = `${(folder.name || folder.slug || 'rizgraphy-folder').trim()}.zip`;
+    showToast(`Mengunduh ${zipName}…`);
+    triggerDownload(getRizFolderZipDownloadUrl(folder.id), zipName);
   };
 
   const renderProjectCard = (f: RizFolder, idx: number) => {

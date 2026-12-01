@@ -22,7 +22,7 @@ import {
   normalizeRizCategories,
   normalizeRizData,
   slugifyRiz,
-  triggerRizDownload,
+  triggerDownload,
   uid,
 } from '../data/rizgraphy';
 
@@ -996,16 +996,15 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
   };
 
   const handleDownloadItem = (it: RizItem) => {
-    showToast('Mengunduh file asli…');
-    triggerRizDownload(getRizItemDownloadUrl(it.id), it.name);
+    const fileName = (it.name || it.cap || 'file').trim();
+    showToast(`Mengunduh ${fileName}…`);
+    triggerDownload(getRizItemDownloadUrl(it.id), fileName);
   };
 
   const handleDownloadFolderZip = (f: RizFolder) => {
-    showToast('Menyiapkan arsip ZIP folder…');
-    triggerRizDownload(
-      getRizFolderZipDownloadUrl(f.id),
-      `${f.slug || f.name || 'rizgraphy-folder'}.zip`
-    );
+    const zipName = `${(f.name || f.slug || 'rizgraphy-folder').trim()}.zip`;
+    showToast(`Mengunduh ${zipName}…`);
+    triggerDownload(getRizFolderZipDownloadUrl(f.id), zipName);
   };
 
   // ---------- Render Helpers ----------

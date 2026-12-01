@@ -294,16 +294,29 @@ export function getRizFolderZipDownloadUrl(folderId: string | number): string {
   return `${API_BASE}/api/rizgraphy/download?folder_id=${encodeURIComponent(String(folderId))}`;
 }
 
-export function triggerRizDownload(url: string, filename?: string): void {
-  const a = document.createElement('a');
-  a.href = url;
-  a.rel = 'noopener';
-  if (filename) a.download = filename;
-  a.style.display = 'none';
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
+export function triggerDownload(url: string, fallbackFilename = 'download'): void {
+  if (!url || typeof document === 'undefined') return;
+  const iframe = document.createElement('iframe');
+  iframe.style.position = 'fixed';
+  iframe.style.left = '-9999px';
+  iframe.style.top = '-9999px';
+  iframe.style.width = '1px';
+  iframe.style.height = '1px';
+  iframe.style.opacity = '0';
+  iframe.style.border = '0';
+  iframe.style.pointerEvents = 'none';
+  iframe.setAttribute('aria-hidden', 'true');
+  iframe.title = fallbackFilename;
+  iframe.src = url;
+  document.body.appendChild(iframe);
+  window.setTimeout(() => {
+    if (iframe.parentNode) {
+      iframe.parentNode.removeChild(iframe);
+    }
+  }, 60000);
 }
+
+export const triggerRizDownload = triggerDownload;
 
 export function extractVideoThumb(file: File): Promise<Blob | null> {
   return new Promise((resolve) => {
