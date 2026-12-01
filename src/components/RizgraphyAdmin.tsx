@@ -25,7 +25,7 @@ import {
 } from '../data/rizgraphy';
 
 interface RizgraphyAdminProps {
-  onNavigate: (targetPath: '/' | '/admin' | '/rizgraphy' | '/admin/rizgraphy') => void;
+  onNavigate: (targetPath: '/' | '/admin' | '/rizgraphy' | '/rizgraphy/admin' | '/admin/rizgraphy') => void;
 }
 
 type AdminTab = 'drive' | 'set' | 'pub';

@@ -13,7 +13,7 @@ import {
 } from '../data/rizgraphy';
 
 interface RizgraphyPublicProps {
-  onNavigate: (targetPath: '/' | '/admin' | '/rizgraphy' | '/admin/rizgraphy') => void;
+  onNavigate: (targetPath: '/' | '/admin' | '/rizgraphy' | '/rizgraphy/admin' | '/admin/rizgraphy') => void;
 }
 
 function RizMediaImg({ value, alt = '' }: { value?: string; alt?: string }) {

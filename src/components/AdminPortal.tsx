@@ -7,7 +7,7 @@ interface AdminPortalProps {
   data: SiteData;
   onDataChange: (nextData: SiteData) => void;
   onSiteRefresh: () => Promise<void>;
-  onNavigate?: (targetPath: '/' | '/admin' | '/rizgraphy' | '/admin/rizgraphy') => void;
+  onNavigate?: (targetPath: '/' | '/admin' | '/rizgraphy' | '/rizgraphy/admin' | '/admin/rizgraphy') => void;
   onLogout: () => void;
 }
 
@@ -659,11 +659,11 @@ export default function AdminPortal({ data, onDataChange, onSiteRefresh, onNavig
           </span>
           <a
             className="adm-btn o"
-            href="/admin/rizgraphy"
+            href="/rizgraphy/admin"
             onClick={(e) => {
               if (onNavigate && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
                 e.preventDefault();
-                onNavigate('/admin/rizgraphy');
+                onNavigate('/rizgraphy/admin');
               }
             }}
           >

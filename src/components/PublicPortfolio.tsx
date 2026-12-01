@@ -4,7 +4,7 @@ import { isSafeHref, resolveMediaUrl } from '../services/api';
 
 interface PublicPortfolioProps {
   data: SiteData;
-  onNavigate?: (targetPath: '/' | '/admin' | '/rizgraphy' | '/admin/rizgraphy') => void;
+  onNavigate?: (targetPath: '/' | '/admin' | '/rizgraphy' | '/rizgraphy/admin' | '/admin/rizgraphy') => void;
 }
 
 const ARROW_SVG = (

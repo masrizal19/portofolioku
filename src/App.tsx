@@ -12,7 +12,12 @@ type AppRoute = 'public' | 'rizgraphy' | 'admin-rizgraphy' | 'admin';
 
 function resolveRoute(): AppRoute {
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
-  if (path === '/admin/rizgraphy' || path.startsWith('/admin/rizgraphy/')) {
+  if (
+    path === '/rizgraphy/admin' ||
+    path.startsWith('/rizgraphy/admin/') ||
+    path === '/admin/rizgraphy' ||
+    path.startsWith('/admin/rizgraphy/')
+  ) {
     return 'admin-rizgraphy';
   }
   if (path === '/rizgraphy' || path.startsWith('/rizgraphy/')) {
@@ -31,7 +36,7 @@ export default function App() {
   const [isAuthChecking, setIsAuthChecking] = useState<boolean>(true);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
 
-  const navigate = useCallback((targetPath: '/' | '/admin' | '/rizgraphy' | '/admin/rizgraphy') => {
+  const navigate = useCallback((targetPath: '/' | '/admin' | '/rizgraphy' | '/rizgraphy/admin' | '/admin/rizgraphy') => {
     if (window.location.pathname !== targetPath) {
       window.history.pushState({}, '', targetPath);
     }
