@@ -1,4 +1,4 @@
-import { api, resolveMediaUrl } from '../services/api';
+import { API_BASE, api, resolveMediaUrl } from '../services/api';
 
 export interface RizItem {
   id: string;
@@ -39,6 +39,7 @@ export interface RizFolder {
   vis: 'public' | 'link' | 'private';
   date: string;
   cover: string;
+  cover_url: string;
   cover_ratio: RizCoverRatio;
   items: RizItem[];
 }
@@ -67,8 +68,6 @@ export interface RizData {
   categories: RizCategory[];
 }
 
-export const RIZ_STORAGE_KEY = 'rizgraphy_data_v1';
-
 export const DEFAULT_RIZ_SITE: RizSiteConfig = {
   tagline: 'Arsip foto & video',
   lead: 'Kumpulan project foto dan video, tersusun rapi per kegiatan dan bisa dibagikan.',
@@ -81,53 +80,10 @@ export const DEFAULT_RIZ_SITE: RizSiteConfig = {
   hero: '',
 };
 
-const DEMO_ROWS: Array<[string, string, string, string]> = [
-  [
-    'Wedding Sinta & Raka',
-    'Wedding',
-    '2026-10-12',
-    'Dokumentasi pernikahan: akad, resepsi, dan potret keluarga.',
-  ],
-  [
-    'Prewedding Bukit Lawang',
-    'Prewedding',
-    '2026-09-02',
-    'Sesi prewedding di tengah hutan dan sungai.',
-  ],
-  ['Wisuda Universitas', 'Event', '2026-08-21', 'Liputan wisuda dan potret wisudawan.'],
-  [
-    'Produk Kopi Senja',
-    'Komersial',
-    '2026-07-09',
-    'Foto produk dan video promosi untuk kedai kopi.',
-  ],
-];
-
-export const DEFAULT_RIZ_FOLDERS: RizFolder[] = DEMO_ROWS.map((a, i) => ({
-  id: `d${i}`,
-  parent: '',
-  name: a[0],
-  slug: `demo-${i}`,
-  desc: a[3],
-  cat: a[1],
-  vis: 'public',
-  date: a[2],
-  cover: '',
-  cover_ratio: '1/1.02',
-  items: [],
-}));
-
-export const DEFAULT_RIZ_CATEGORIES: RizCategory[] = [
-  { id: 'cat-wedding', name: 'Wedding', slug: 'wedding', folder_count: 1 },
-  { id: 'cat-prewedding', name: 'Prewedding', slug: 'prewedding', folder_count: 1 },
-  { id: 'cat-event', name: 'Event', slug: 'event', folder_count: 1 },
-  { id: 'cat-komersial', name: 'Komersial', slug: 'komersial', folder_count: 1 },
-];
-
-export const DEFAULT_RIZ_DATA: RizData = {
+export const EMPTY_RIZ_DATA: RizData = {
   site: { ...DEFAULT_RIZ_SITE },
-  folders: DEFAULT_RIZ_FOLDERS,
-  categories: DEFAULT_RIZ_CATEGORIES,
+  folders: [],
+  categories: [],
 };
 
 export function uid(): string {
@@ -139,6 +95,12 @@ export function slugifyRiz(name: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
+}
+
+function isUrlLike(value?: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  const v = value.trim();
+  return v.startsWith('http://') || v.startsWith('https://') || v.startsWith('/') || v.includes('uploads/');
 }
 
 export function normalizeRizCategories(
@@ -172,7 +134,7 @@ export function normalizeRizCategories(
     return list;
   }
 
-  // Fallback when legacy storage lacks categories field: derive from folders
+  // When endpoint omits categories array, derive cleanly from actual DB folders (never mock/demo)
   const derived: RizCategory[] = [];
   const seen = new Set<string>();
   folders.forEach((f, idx) => {
@@ -192,100 +154,102 @@ export function normalizeRizCategories(
 }
 
 export function normalizeRizData(raw: any): RizData {
-  const payload = raw?.data ?? raw;
+  const payload = raw?.data ?? raw ?? {};
   const siteRaw = payload?.site || {};
-  const foldersRaw = Array.isArray(payload?.folders) ? payload.folders : DEFAULT_RIZ_FOLDERS;
+  const foldersRaw = Array.isArray(payload?.folders) ? payload.folders : [];
 
-  const folders: RizFolder[] = foldersRaw.map((f: any, idx: number) => ({
-    id: String(f?.id ?? `f-${idx}`),
-    parent: String(f?.parent ?? ''),
-    name: String(f?.name ?? 'Tanpa Nama'),
-    slug: String(f?.slug ?? `project-${idx}`),
-    desc: String(f?.desc ?? ''),
-    cat: String(f?.cat ?? ''),
-    vis: f?.vis === 'private' || f?.vis === 'link' ? f.vis : 'public',
-    date: String(f?.date ?? ''),
-    cover: String(f?.cover ?? ''),
-    cover_ratio: normalizeCoverRatio(f?.cover_ratio || f?.ratio),
-    items: Array.isArray(f?.items)
-      ? f.items.map((it: any, iIdx: number) => ({
-          id: String(it?.id ?? `it-${idx}-${iIdx}`),
-          type: it?.type === 'video' ? 'video' : 'image',
-          media: String(it?.media ?? ''),
-          thumb: String(it?.thumb ?? ''),
-          name: String(it?.name ?? 'Media'),
-          cap: String(it?.cap ?? ''),
-          size: Number(it?.size ?? 0),
-          at: Number(it?.at ?? Date.now()),
-        }))
-      : [],
-  }));
+  const folders: RizFolder[] = foldersRaw.map((f: any, idx: number) => {
+    const rawParent = f?.parent ?? f?.parent_id;
+    const parent =
+      rawParent === null || rawParent === undefined || rawParent === 0 || rawParent === '0'
+        ? ''
+        : String(rawParent);
 
-  const categories = normalizeRizCategories(
-    payload?.categories ?? raw?.categories,
-    folders
-  );
+    const rawCover = String(f?.cover ?? f?.cover_item_id ?? '');
+    const explicitCoverUrl = f?.cover_url || (isUrlLike(f?.cover) ? f.cover : '');
+
+    const items: RizItem[] = Array.isArray(f?.items)
+      ? f.items.map((it: any, iIdx: number) => {
+          const mediaRaw = it?.media ?? it?.media_url ?? it?.url ?? '';
+          const thumbRaw = it?.thumb ?? it?.thumb_url ?? '';
+          const isVid =
+            it?.type === 'video' || String(it?.mime_type ?? '').toLowerCase().startsWith('video/');
+          const parsedAt =
+            typeof it?.at === 'number'
+              ? it.at
+              : Number(it?.at) || (it?.created_at ? Date.parse(String(it.created_at)) || Date.now() : Date.now());
+
+          return {
+            id: String(it?.id ?? `it-${idx}-${iIdx}`),
+            type: isVid ? 'video' : 'image',
+            media: resolveMediaUrl(mediaRaw),
+            thumb: resolveMediaUrl(thumbRaw),
+            name: String(it?.name ?? it?.original_name ?? 'Media'),
+            cap: String(it?.cap ?? it?.caption ?? ''),
+            size: Number(it?.size ?? 0),
+            at: parsedAt,
+          };
+        })
+      : [];
+
+    return {
+      id: String(f?.id ?? `f-${idx}`),
+      parent,
+      name: String(f?.name ?? 'Tanpa Nama'),
+      slug: String(f?.slug ?? `project-${idx}`),
+      desc: String(f?.desc ?? f?.description ?? ''),
+      cat: String(f?.cat ?? f?.category ?? f?.category_name ?? ''),
+      vis: f?.vis === 'private' || f?.vis === 'link' ? f.vis : 'public',
+      date: String(f?.date ?? ''),
+      cover: rawCover,
+      cover_url: resolveMediaUrl(explicitCoverUrl),
+      cover_ratio: normalizeCoverRatio(f?.cover_ratio || f?.ratio),
+      items,
+    };
+  });
+
+  const categories = normalizeRizCategories(payload?.categories ?? raw?.categories, folders);
 
   return {
     site: {
-      ...DEFAULT_RIZ_SITE,
-      ...siteRaw,
+      tagline: String(siteRaw?.tagline ?? DEFAULT_RIZ_SITE.tagline),
+      lead: String(siteRaw?.lead ?? DEFAULT_RIZ_SITE.lead),
+      about: String(siteRaw?.about ?? DEFAULT_RIZ_SITE.about),
+      portfolioUrl: String(siteRaw?.portfolioUrl ?? siteRaw?.portfolio_url ?? DEFAULT_RIZ_SITE.portfolioUrl),
+      publicUrl: String(siteRaw?.publicUrl ?? siteRaw?.public_url ?? DEFAULT_RIZ_SITE.publicUrl),
+      email: String(siteRaw?.email ?? DEFAULT_RIZ_SITE.email),
+      phone: String(siteRaw?.phone ?? DEFAULT_RIZ_SITE.phone),
+      hero: resolveMediaUrl(siteRaw?.hero ?? siteRaw?.hero_url ?? ''),
     },
     folders,
     categories,
   };
 }
 
-export function loadLocalRizData(): RizData {
-  try {
-    const raw = localStorage.getItem(RIZ_STORAGE_KEY);
-    if (raw) {
-      return normalizeRizData(JSON.parse(raw));
-    }
-  } catch {
-    // Ignore storage errors
-  }
-  const globalData = (window as unknown as { RIZ_DATA?: unknown }).RIZ_DATA;
-  if (globalData) {
-    return normalizeRizData(globalData);
-  }
-  return structuredClone(DEFAULT_RIZ_DATA);
+function extractCategoriesArray(catRes: any): any[] | null {
+  if (Array.isArray(catRes)) return catRes;
+  if (Array.isArray(catRes?.data)) return catRes.data;
+  if (Array.isArray(catRes?.categories)) return catRes.categories;
+  return null;
 }
 
-export function saveLocalRizData(data: RizData): void {
-  try {
-    localStorage.setItem(RIZ_STORAGE_KEY, JSON.stringify(data));
-  } catch {
-    // Ignore storage quota errors
-  }
-}
-
-export async function fetchRizData(): Promise<RizData> {
-  const local = loadLocalRizData();
-  let nextData = local;
-
-  const [siteResult, catResult] = await Promise.allSettled([
-    api.getRizgraphy(),
-    api.getRizgraphyCategories(),
+export async function fetchRizPublicData(): Promise<RizData> {
+  const [readResult, catResult] = await Promise.allSettled([
+    api.getRizgraphyPublic(),
+    fetch(`${API_BASE}/api/rizgraphy/category?t=${Date.now()}`, {
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+    }).then(async (r) => (r.ok ? r.json() : null)),
   ]);
 
-  if (siteResult.status === 'fulfilled') {
-    const res = siteResult.value;
-    const candidate = res?.data ?? res;
-    if (candidate && (candidate.site || Array.isArray(candidate.folders))) {
-      nextData = normalizeRizData(candidate);
-    }
+  if (readResult.status !== 'fulfilled') {
+    throw readResult.reason;
   }
 
-  if (catResult.status === 'fulfilled') {
-    const catRes = catResult.value;
-    const rawCatList = Array.isArray(catRes)
-      ? catRes
-      : Array.isArray(catRes?.data)
-        ? catRes.data
-        : Array.isArray(catRes?.categories)
-          ? catRes.categories
-          : null;
+  let nextData = normalizeRizData(readResult.value);
+
+  if (catResult.status === 'fulfilled' && catResult.value) {
+    const rawCatList = extractCategoriesArray(catResult.value);
     if (rawCatList) {
       nextData = {
         ...nextData,
@@ -294,108 +258,32 @@ export async function fetchRizData(): Promise<RizData> {
     }
   }
 
-  if (siteResult.status === 'fulfilled' || catResult.status === 'fulfilled') {
-    saveLocalRizData(nextData);
-  }
-
   return nextData;
 }
 
-export async function persistRizData(data: RizData): Promise<void> {
-  saveLocalRizData(data);
-  try {
-    await api.saveRizgraphy(data);
-  } catch {
-    // Silent fallback when /api/rizgraphy/save is not active on backend yet
+export async function fetchRizAdminData(): Promise<RizData> {
+  const [readResult, catResult] = await Promise.allSettled([
+    api.getRizgraphy(false),
+    api.getRizgraphyCategories(false),
+  ]);
+
+  if (readResult.status !== 'fulfilled') {
+    throw readResult.reason;
   }
-}
 
-// ---------- IndexedDB media storage (matches rizgraphy_media v1) ----------
-function openRizDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open('rizgraphy_media', 1);
-    req.onupgradeneeded = () => {
-      if (!req.result.objectStoreNames.contains('f')) {
-        req.result.createObjectStore('f');
-      }
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
+  let nextData = normalizeRizData(readResult.value);
 
-export async function idbPutMedia(id: string, blob: Blob, name: string): Promise<void> {
-  const db = await openRizDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction('f', 'readwrite');
-    tx.objectStore('f').put({ blob, name, type: blob.type }, id);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-}
-
-export async function idbGetMedia(id: string): Promise<{ blob: Blob; name?: string } | null> {
-  try {
-    const db = await openRizDb();
-    return await new Promise((resolve) => {
-      const req = db.transaction('f').objectStore('f').get(id);
-      req.onsuccess = () => resolve(req.result || null);
-      req.onerror = () => resolve(null);
-    });
-  } catch {
-    return null;
+  if (catResult.status === 'fulfilled' && catResult.value) {
+    const rawCatList = extractCategoriesArray(catResult.value);
+    if (rawCatList) {
+      nextData = {
+        ...nextData,
+        categories: normalizeRizCategories(rawCatList, nextData.folders),
+      };
+    }
   }
-}
 
-export async function idbDeleteMedia(ref?: string): Promise<void> {
-  if (!ref || !ref.startsWith('idb:')) return;
-  try {
-    const db = await openRizDb();
-    await new Promise<void>((resolve) => {
-      const tx = db.transaction('f', 'readwrite');
-      tx.objectStore('f').delete(ref.slice(4));
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
-    });
-  } catch {
-    // Ignore delete errors
-  }
-}
-
-const blobUrlCache = new Map<string, Promise<string>>();
-
-export function resolveRizMediaUrl(value?: string): Promise<string> {
-  if (!value) return Promise.resolve('');
-  if (!value.startsWith('idb:')) {
-    return Promise.resolve(resolveMediaUrl(value) || value);
-  }
-  const existing = blobUrlCache.get(value);
-  if (existing) return existing;
-
-  const promise = idbGetMedia(value.slice(4)).then((entry) =>
-    entry?.blob ? URL.createObjectURL(entry.blob) : ''
-  );
-  blobUrlCache.set(value, promise);
-  return promise;
-}
-
-export async function resizeImageBlob(file: File, maxDim: number, quality: number): Promise<Blob> {
-  try {
-    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
-    const scale = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(bmp.width * scale));
-    canvas.height = Math.max(1, Math.round(bmp.height * scale));
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return file;
-    ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((res) =>
-      canvas.toBlob((b) => res(b), 'image/webp', quality)
-    );
-    return blob || file;
-  } catch {
-    return file;
-  }
+  return nextData;
 }
 
 export function extractVideoThumb(file: File): Promise<Blob | null> {
@@ -453,8 +341,14 @@ export function getRizTree(folders: RizFolder[], folder: RizFolder): RizFolder[]
 }
 
 export function getFolderCover(folders: RizFolder[], folder: RizFolder): string {
+  if (folder.cover_url) return resolveMediaUrl(folder.cover_url);
+  if (isUrlLike(folder.cover)) return resolveMediaUrl(folder.cover);
+
   const chosen = folder.items.find((i) => i.id === folder.cover) || folder.items[0];
-  if (chosen) return chosen.thumb || (chosen.type === 'image' ? chosen.media : '');
+  if (chosen) {
+    return resolveMediaUrl(chosen.thumb || (chosen.type === 'image' ? chosen.media : ''));
+  }
+
   for (const kid of getRizKids(folders, folder.id)) {
     const c = getFolderCover(folders, kid);
     if (c) return c;

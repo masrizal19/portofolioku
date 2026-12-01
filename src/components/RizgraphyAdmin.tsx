@@ -1,9 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { MAX_UPLOAD_SIZE, api } from '../services/api';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MAX_UPLOAD_SIZE, api, resolveMediaUrl } from '../services/api';
 import {
-  DEFAULT_RIZ_DATA,
+  EMPTY_RIZ_DATA,
   RIZ_COVER_RATIO_OPTIONS,
-  RIZ_STORAGE_KEY,
   RizCategory,
   RizCoverRatio,
   RizData,
@@ -12,19 +11,13 @@ import {
   RizSiteConfig,
   buildZipBlob,
   extractVideoThumb,
-  fetchRizData,
+  fetchRizAdminData,
   formatFolderCount,
   getFolderCover,
   getRizKids,
   getRizTree,
-  idbDeleteMedia,
-  idbGetMedia,
-  idbPutMedia,
   normalizeCoverRatio,
   normalizeRizCategories,
-  persistRizData,
-  resizeImageBlob,
-  resolveRizMediaUrl,
   slugifyRiz,
   uid,
 } from '../data/rizgraphy';
@@ -74,39 +67,13 @@ const VIS_LABELS: Record<RizFolder['vis'], string> = {
 };
 
 function RizAdminThumb({ value, fallback }: { value?: string; fallback: React.ReactNode }) {
-  const [src, setSrc] = useState<string>('');
-
-  useEffect(() => {
-    let active = true;
-    if (!value) {
-      setSrc('');
-      return;
-    }
-    resolveRizMediaUrl(value).then((u) => {
-      if (active) setSrc(u);
-    });
-    return () => {
-      active = false;
-    };
-  }, [value]);
-
-  if (!value || !src) return <>{fallback}</>;
+  const src = resolveMediaUrl(value);
+  if (!src) return <>{fallback}</>;
   return <img src={src} alt="" referrerPolicy="no-referrer" />;
 }
 
 function RizAdminPreviewVideo({ value }: { value: string }) {
-  const [src, setSrc] = useState<string>('');
-
-  useEffect(() => {
-    let active = true;
-    resolveRizMediaUrl(value).then((u) => {
-      if (active) setSrc(u);
-    });
-    return () => {
-      active = false;
-    };
-  }, [value]);
-
+  const src = resolveMediaUrl(value);
   if (!src) return null;
   return <video src={src} controls playsInline />;
 }
@@ -127,7 +94,10 @@ function formatDateShort(ts?: number): string {
 }
 
 export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
-  const [data, setData] = useState<RizData>(DEFAULT_RIZ_DATA);
+  const [data, setData] = useState<RizData>(EMPTY_RIZ_DATA);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isSavingSettings, setIsSavingSettings] = useState<boolean>(false);
+  const [isMutating, setIsMutating] = useState<boolean>(false);
   const [tab, setTab] = useState<AdminTab>('drive');
   const [curFolderId, setCurFolderId] = useState<string>('');
   const [search, setSearch] = useState<string>('');
@@ -144,7 +114,6 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
   const [modal, setModal] = useState<ModalState>(null);
   const [ctxMenu, setCtxMenu] = useState<ContextMenuState | null>(null);
   const [dragOver, setDragOver] = useState(false);
-  const [storageInfo, setStorageInfo] = useState('Menghitung penyimpanan…');
 
   // Toast & upload progress state
   const [toastMsg, setToastMsg] = useState('');
@@ -179,63 +148,75 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
   const dataRef = useRef(data);
   dataRef.current = data;
   const uploadHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const settingsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const modalRef = useRef(modal);
+  modalRef.current = modal;
+  const uploadActiveRef = useRef(false);
+  uploadActiveRef.current = Boolean(uploadProgress?.active);
 
-  const showToast = (msg: string, keep = false) => {
+  const showToast = useCallback((msg: string, keep = false) => {
     setToastMsg(msg);
     setToastKeep(keep);
     setToastOn(true);
-  };
+  }, []);
 
   useEffect(() => {
     if (!toastOn || toastKeep) return;
-    const t = setTimeout(() => setToastOn(false), 2400);
+    const t = setTimeout(() => setToastOn(false), 2600);
     return () => clearTimeout(t);
   }, [toastOn, toastKeep, toastMsg]);
 
+  const syncFromServer = useCallback(
+    async (showLoadingState = false) => {
+      if (showLoadingState) setIsLoading(true);
+      try {
+        const loaded = await fetchRizAdminData();
+        dataRef.current = loaded;
+        setData(loaded);
+      } catch (err: any) {
+        if (showLoadingState) {
+          showToast(err?.message || 'Gagal memuat data dari server database');
+        }
+      } finally {
+        if (showLoadingState) setIsLoading(false);
+      }
+    },
+    [showToast]
+  );
+
   useEffect(() => {
-    let active = true;
     const prevTitle = document.title;
     document.title = 'RIZGRAPHY — Admin';
 
-    try {
-      navigator.storage?.persist?.();
-    } catch {
-      // Ignore storage persistence errors
-    }
+    syncFromServer(true);
 
-    fetchRizData().then((loaded) => {
-      if (active) setData(loaded);
-    });
-
-    return () => {
-      active = false;
-      document.title = prevTitle;
-      if (uploadHideTimerRef.current) {
-        clearTimeout(uploadHideTimerRef.current);
+    const onRefresh = () => {
+      if (!modalRef.current && !uploadActiveRef.current) {
+        syncFromServer(false);
       }
     };
-  }, []);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        onRefresh();
+      }
+    };
 
-  // Storage quota check on Publish tab
-  useEffect(() => {
-    if (tab !== 'pub') return;
-    if (navigator.storage?.estimate) {
-      navigator.storage.estimate().then((est) => {
-        const fmt = (n = 0) => (n > 1e9 ? `${(n / 1e9).toFixed(2)} GB` : `${(n / 1e6).toFixed(1)} MB`);
-        setStorageInfo(
-          `Penyimpanan browser: terpakai ${fmt(est.usage)} dari kuota sekitar ${fmt(est.quota)}.`
-        );
-      });
-    } else {
-      setStorageInfo('Penyimpanan browser aktif.');
-    }
-  }, [tab, data]);
+    window.addEventListener('focus', onRefresh);
+    document.addEventListener('visibilitychange', onVisibility);
 
-  const commitData = (updater: RizData | ((prev: RizData) => RizData)) => {
+    return () => {
+      window.removeEventListener('focus', onRefresh);
+      document.removeEventListener('visibilitychange', onVisibility);
+      document.title = prevTitle;
+      if (uploadHideTimerRef.current) clearTimeout(uploadHideTimerRef.current);
+      if (settingsTimerRef.current) clearTimeout(settingsTimerRef.current);
+    };
+  }, [syncFromServer]);
+
+  const setLocalData = (updater: RizData | ((prev: RizData) => RizData)) => {
     const next = typeof updater === 'function' ? updater(dataRef.current) : updater;
     dataRef.current = next;
     setData(next);
-    persistRizData(next);
   };
 
   const folderById = (id: string) => data.folders.find((f) => f.id === id);
@@ -314,7 +295,7 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
     setModal({ kind: 'rename', targetKind, targetId, initial });
   };
 
-  // ---------- Media Upload (Chunked 1.5 MB up to 5000 MB + Smooth 5%->100% Progress) ----------
+  // ---------- Media Upload (Chunked 1.5 MB up to 5000 MB + Smooth 5%->100% Progress -> Production DB) ----------
   const handleUploadFiles = async (fileList: FileList | File[]) => {
     const folder = dataRef.current.folders.find((f) => f.id === curFolderId);
     if (!folder) {
@@ -364,7 +345,6 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
 
       updateProgress(5, `Mengunggah ${fileIndex}/${totalCount}…`);
 
-      // Smooth stepped progression (5% -> 10% -> 15% ...) during active transfer/processing
       const trickleTimer = setInterval(() => {
         if (currentPct < 80) {
           const next = Math.min(80, currentPct + 5);
@@ -373,88 +353,70 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
       }, 140);
 
       try {
-        let mediaRef = '';
-        let mediaId: string | number | null = null;
-        let thumbRef = '';
+        const uploaded = await api.uploadMedia(file, (pct) => {
+          const scaled = Math.max(currentPct, Math.min(88, Math.round(5 + pct * 0.83)));
+          updateProgress(scaled, `Mengunggah ${fileIndex}/${totalCount}…`);
+        });
 
-        // Try backend chunked/direct upload first (1.5 MB chunks up to 5000 MB)
-        try {
-          const uploaded = await api.uploadMedia(file, (pct) => {
-            const scaled = Math.max(currentPct, Math.min(90, Math.round(5 + pct * 0.85)));
-            updateProgress(scaled, `Mengunggah ${fileIndex}/${totalCount}…`);
-          });
-          if (uploaded?.url) {
-            mediaRef = uploaded.url;
-            mediaId = uploaded.id ?? null;
-          }
-        } catch {
-          mediaRef = '';
-        }
-
+        const mediaRef = resolveMediaUrl(uploaded?.url);
         if (!mediaRef) {
-          updateProgress(Math.max(currentPct, 45), 'Memproses media…');
-          let mediaBlob: Blob = file;
-          let thumbBlob: Blob | null = null;
-          if (isVideo) {
-            thumbBlob = await extractVideoThumb(file);
-          } else {
-            const [resized, thumb] = await Promise.all([
-              resizeImageBlob(file, 2400, 0.86),
-              resizeImageBlob(file, 800, 0.8),
-            ]);
-            mediaBlob = resized;
-            thumbBlob = thumb;
-          }
-          updateProgress(Math.max(currentPct, 75), 'Menyimpan media…');
-          await idbPutMedia(`m${itemId}`, mediaBlob, file.name);
-          mediaRef = `idb:m${itemId}`;
-          if (thumbBlob) {
-            await idbPutMedia(`t${itemId}`, thumbBlob, 'thumb');
-            thumbRef = `idb:t${itemId}`;
-          }
-        } else if (isVideo) {
-          const thumbBlob = await extractVideoThumb(file);
-          if (thumbBlob) {
-            await idbPutMedia(`t${itemId}`, thumbBlob, 'thumb');
-            thumbRef = `idb:t${itemId}`;
+          throw new Error('Server tidak mengembalikan URL media.');
+        }
+        const mediaId = uploaded?.id ?? null;
+
+        let thumbRef = '';
+        let thumbId: string | number | null = null;
+        if (isVideo) {
+          try {
+            const thumbBlob = await extractVideoThumb(file);
+            if (thumbBlob) {
+              const thumbFile = new File([thumbBlob], `${itemId}-thumb.webp`, {
+                type: 'image/webp',
+              });
+              const uploadedThumb = await api.uploadMedia(thumbFile);
+              if (uploadedThumb?.url) {
+                thumbRef = resolveMediaUrl(uploadedThumb.url);
+                thumbId = uploadedThumb.id ?? null;
+              }
+            }
+          } catch {
+            // Optional video thumbnail upload failure does not abort video upload
           }
         }
 
         clearInterval(trickleTimer);
-        updateProgress(92, 'Menyimpan ke database…');
+        updateProgress(93, 'Menyimpan ke database…');
 
-        const newItem: RizItem = {
+        const uploadRes = await api.uploadRizgraphyItem({
+          folder_id: curFolderId,
           id: itemId,
           type: isVideo ? 'video' : 'image',
           media: mediaRef,
+          media_id: mediaId,
           thumb: thumbRef,
+          thumb_id: thumbId,
           name: file.name,
           cap: '',
           size: file.size,
           at: Date.now(),
+        });
+
+        const serverItem = uploadRes?.data;
+        const savedItem: RizItem = {
+          id: String(serverItem?.id ?? itemId),
+          type: isVideo ? 'video' : 'image',
+          media: resolveMediaUrl(serverItem?.media ?? serverItem?.media_url ?? mediaRef),
+          thumb: resolveMediaUrl(serverItem?.thumb ?? serverItem?.thumb_url ?? thumbRef),
+          name: String(serverItem?.name ?? file.name),
+          cap: String(serverItem?.cap ?? ''),
+          size: Number(serverItem?.size ?? file.size),
+          at: Number(serverItem?.at ?? Date.now()),
         };
 
-        if (!mediaRef.startsWith('idb:')) {
-          api
-            .uploadRizgraphyItem({
-              folder_id: curFolderId,
-              id: newItem.id,
-              type: newItem.type,
-              media: newItem.media,
-              media_id: mediaId,
-              thumb: newItem.thumb,
-              name: newItem.name,
-              cap: newItem.cap,
-              size: newItem.size,
-              at: newItem.at,
-            })
-            .catch(() => {});
-        }
-
-        commitData((prev) => ({
+        setLocalData((prev) => ({
           ...prev,
           folders: prev.folders.map((f) =>
-            f.id === curFolderId ? { ...f, items: [...f.items, newItem] } : f
+            f.id === curFolderId ? { ...f, items: [...f.items, savedItem] } : f
           ),
         }));
 
@@ -463,13 +425,14 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
         if (fileIndex < totalCount) {
           await new Promise((r) => setTimeout(r, 280));
         }
-      } catch {
+      } catch (err: any) {
         clearInterval(trickleTimer);
-        showToast(`Gagal: ${file.name}`);
+        showToast(`Gagal mengunggah ${file.name}: ${err?.message || 'Error server'}`);
       }
     }
 
     if (uploadedAny) {
+      await syncFromServer(false);
       uploadHideTimerRef.current = setTimeout(() => {
         setUploadProgress(null);
       }, 1700);
@@ -480,96 +443,99 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
 
   const handleHeroUpload = async (file: File) => {
     try {
-      let heroRef = '';
-      try {
-        const uploaded = await api.uploadMedia(file);
-        if (uploaded?.url) heroRef = uploaded.url;
-      } catch {
-        heroRef = '';
+      showToast('Mengunggah foto beranda…', true);
+      const uploaded = await api.uploadMedia(file);
+      const heroUrl = resolveMediaUrl(uploaded?.url);
+      if (!heroUrl) {
+        throw new Error('URL foto beranda tidak valid.');
       }
 
-      if (!heroRef) {
-        const resized = await resizeImageBlob(file, 2400, 0.86);
-        const hid = `h${uid()}`;
-        await idbPutMedia(hid, resized, file.name);
-        heroRef = `idb:${hid}`;
-      }
+      await api.saveRizgraphySetting({
+        ...dataRef.current.site,
+        hero: heroUrl,
+        hero_url: heroUrl,
+        hero_id: uploaded?.id ?? null,
+      });
 
-      await idbDeleteMedia(dataRef.current.site.hero);
-      commitData((prev) => ({
+      setLocalData((prev) => ({
         ...prev,
-        site: { ...prev.site, hero: heroRef },
+        site: { ...prev.site, hero: heroUrl },
       }));
-      showToast('Foto beranda diperbarui ✓');
-    } catch {
-      showToast('Gagal mengunggah foto beranda');
+      showToast('Foto beranda disimpan ke database ✓');
+    } catch (err: any) {
+      showToast(err?.message || 'Gagal mengunggah foto beranda');
     }
   };
 
-  // ---------- Clipboard, Duplicate, Delete ----------
-  const duplicateBlobRef = async (ref?: string): Promise<string> => {
-    if (!ref || !ref.startsWith('idb:')) return ref || '';
-    const entry = await idbGetMedia(ref.slice(4));
-    if (!entry) return '';
-    const newId = `${ref[4]}${uid()}`;
-    await idbPutMedia(newId, entry.blob, entry.name || 'media');
-    return `idb:${newId}`;
-  };
-
-  const duplicateItem = async (item: RizItem, appendSuffix: boolean): Promise<RizItem> => ({
-    ...item,
-    id: uid(),
-    media: await duplicateBlobRef(item.media),
-    thumb: await duplicateBlobRef(item.thumb),
-    name: appendSuffix ? item.name.replace(/(\.[^.]+)?$/, ' (salinan)$1') : item.name,
-    at: Date.now(),
-  });
-
-  const deleteItemsFromFolder = async (folder: RizFolder, ids: Set<string>): Promise<RizFolder> => {
-    for (const it of folder.items.filter((i) => ids.has(i.id))) {
-      await idbDeleteMedia(it.media);
-      await idbDeleteMedia(it.thumb);
-    }
-    const remaining = folder.items.filter((i) => !ids.has(i.id));
-    return {
-      ...folder,
-      items: remaining,
-      cover: remaining.some((i) => i.id === folder.cover) ? folder.cover : '',
-    };
-  };
-
+  // ---------- Clipboard, Duplicate, Delete (Synced to Production DB) ----------
   const handleDeleteFolder = async (id: string) => {
     const f = folderById(id);
     if (!f) return;
     if (!window.confirm(`Hapus folder "${f.name}" beserta isi dan subfoldernya?`)) return;
 
-    const treeFolders = getRizTree(dataRef.current.folders, f);
-    for (const x of treeFolders) {
-      for (const it of x.items) {
-        await idbDeleteMedia(it.media);
-        await idbDeleteMedia(it.thumb);
+    setIsMutating(true);
+    try {
+      await api.deleteRizgraphy({ target: 'folder', id });
+      const treeIds = new Set(getRizTree(dataRef.current.folders, f).map((x) => x.id));
+      setLocalData((prev) => ({
+        ...prev,
+        folders: prev.folders.filter((x) => !treeIds.has(x.id)),
+      }));
+      if (treeIds.has(curFolderId)) {
+        setCurFolderId(f.parent);
       }
-    }
-    const treeIds = new Set(treeFolders.map((x) => x.id));
-    commitData((prev) => ({
-      ...prev,
-      folders: prev.folders.filter((x) => !treeIds.has(x.id)),
-    }));
-    if (treeIds.has(curFolderId)) {
-      setCurFolderId(f.parent);
+      await syncFromServer(false);
+      showToast('Folder dihapus ✓');
+    } catch (err: any) {
+      showToast(err?.message || 'Gagal menghapus folder di server');
+    } finally {
+      setIsMutating(false);
     }
   };
 
   const handleDeleteSelected = async () => {
     if (!selectedIds.size) return;
-    if (!window.confirm(`Hapus ${selectedIds.size} file?`)) return;
-    const nextFolders: RizFolder[] = [];
-    for (const f of dataRef.current.folders) {
-      const toRemove = new Set(f.items.filter((i) => selectedIds.has(i.id)).map((i) => i.id));
-      nextFolders.push(toRemove.size ? await deleteItemsFromFolder(f, toRemove) : f);
+    const ids = Array.from(selectedIds);
+    if (!window.confirm(`Hapus ${ids.length} file dari database?`)) return;
+
+    setIsMutating(true);
+    try {
+      if (ids.length === 1) {
+        const hit = findItem(ids[0]);
+        await api.deleteRizgraphy({
+          target: 'item',
+          id: ids[0],
+          folder_id: hit?.folder.id || curFolderId,
+        });
+      } else {
+        await api.deleteRizgraphy({
+          target: 'items',
+          ids,
+          folder_id: curFolderId,
+        });
+      }
+      const idSet = new Set(ids);
+      setLocalData((prev) => ({
+        ...prev,
+        folders: prev.folders.map((f) => {
+          const remaining = f.items.filter((i) => !idSet.has(i.id));
+          const removedCover = f.cover && !remaining.some((i) => i.id === f.cover);
+          return {
+            ...f,
+            items: remaining,
+            cover: removedCover ? '' : f.cover,
+            cover_url: removedCover ? '' : f.cover_url,
+          };
+        }),
+      }));
+      setSelectedIds(new Set());
+      await syncFromServer(false);
+      showToast(`${ids.length} file dihapus ✓`);
+    } catch (err: any) {
+      showToast(err?.message || 'Gagal menghapus file di server');
+    } finally {
+      setIsMutating(false);
     }
-    setSelectedIds(new Set());
-    commitData((prev) => ({ ...prev, folders: nextFolders }));
   };
 
   const handleSetClipboard = (mode: 'copy' | 'cut', kind: 'f' | 'i', id: string) => {
@@ -594,103 +560,138 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
       return;
     }
     const destFolderId = targetKind === 'f' ? targetId : curFolderId;
-    let count = 0;
-    let nextFolders = structuredClone(dataRef.current.folders) as RizFolder[];
-
-    for (const fid of clipboard.folders) {
-      const f = nextFolders.find((x) => x.id === fid);
-      if (!f) continue;
-      if (clipboard.mode === 'cut') {
-        if (getRizTree(nextFolders, f).some((x) => x.id === destFolderId)) {
-          showToast('Folder tidak bisa dipindah ke dalam dirinya');
-          return;
-        }
-        f.parent = destFolderId || '';
-      } else {
-        const cloneSubtree = async (src: RizFolder, parentId: string, sameParent: boolean) => {
-          const kids = getRizKids(nextFolders, src.id);
-          const newId = uid();
-          const newFolder: RizFolder = {
-            ...structuredClone(src),
-            id: newId,
-            parent: parentId,
-            slug: `${slugifyRiz(src.name)}-${newId.slice(-4)}`,
-            name: sameParent ? `${src.name} (salinan)` : src.name,
-            cover: '',
-            items: [],
-          };
-          const idMap: Record<string, string> = {};
-          for (const it of src.items) {
-            const dup = await duplicateItem(it, false);
-            idMap[it.id] = dup.id;
-            newFolder.items.push(dup);
-          }
-          newFolder.cover = idMap[src.cover] || '';
-          nextFolders.push(newFolder);
-          for (const kid of kids) {
-            await cloneSubtree(kid, newId, false);
-          }
-        };
-        await cloneSubtree(f, destFolderId || '', f.parent === (destFolderId || ''));
-      }
-      count += 1;
+    if (clipboard.files.length && !destFolderId) {
+      showToast('Buka folder tujuan dulu');
+      return;
     }
 
-    if (clipboard.files.length) {
-      if (!destFolderId) {
-        showToast('Buka folder tujuan dulu');
-        return;
-      }
-      const destFolder = nextFolders.find((x) => x.id === destFolderId);
-      if (destFolder) {
-        for (const iid of clipboard.files) {
-          let srcFolder: RizFolder | undefined;
-          let srcItem: RizItem | undefined;
-          for (const f of nextFolders) {
-            const hit = f.items.find((i) => i.id === iid);
-            if (hit) {
-              srcFolder = f;
-              srcItem = hit;
-              break;
-            }
+    setIsMutating(true);
+    let count = 0;
+
+    try {
+      for (const fid of clipboard.folders) {
+        const f = dataRef.current.folders.find((x) => x.id === fid);
+        if (!f) continue;
+        if (clipboard.mode === 'cut') {
+          if (getRizTree(dataRef.current.folders, f).some((x) => x.id === destFolderId)) {
+            showToast('Folder tidak bisa dipindah ke dalam dirinya');
+            setIsMutating(false);
+            return;
           }
-          if (!srcFolder || !srcItem) continue;
+          await api.updateRizgraphy({ target: 'folder', id: fid, parent: destFolderId || '' });
+        } else {
+          const cloneSubtreeToServer = async (src: RizFolder, parentId: string, sameParent: boolean) => {
+            const kids = getRizKids(dataRef.current.folders, src.id);
+            const newId = uid();
+            const newSlug = `${slugifyRiz(src.name)}-${newId.slice(-4)}`;
+            const res = await api.createRizgraphyFolder({
+              id: newId,
+              parent: parentId,
+              name: sameParent ? `${src.name} (salinan)` : src.name,
+              slug: newSlug,
+              desc: src.desc,
+              cat: src.cat,
+              vis: src.vis,
+              date: src.date,
+              cover: '',
+              cover_ratio: src.cover_ratio,
+            });
+            const createdFolderId = String(res?.data?.id ?? newId);
+            for (const it of src.items) {
+              await api.uploadRizgraphyItem({
+                folder_id: createdFolderId,
+                id: uid(),
+                type: it.type,
+                media: it.media,
+                thumb: it.thumb,
+                name: it.name,
+                cap: it.cap,
+                size: it.size,
+                at: Date.now(),
+              });
+            }
+            for (const kid of kids) {
+              await cloneSubtreeToServer(kid, createdFolderId, false);
+            }
+          };
+          await cloneSubtreeToServer(f, destFolderId || '', f.parent === (destFolderId || ''));
+        }
+        count += 1;
+      }
+
+      if (clipboard.files.length && destFolderId) {
+        for (const iid of clipboard.files) {
+          const hit = findItem(iid);
+          if (!hit) continue;
           if (clipboard.mode === 'cut') {
-            if (srcFolder.id !== destFolderId) {
-              srcFolder.items = srcFolder.items.filter((i) => i.id !== iid);
-              destFolder.items.push(srcItem);
-              if (srcFolder.cover === iid) srcFolder.cover = '';
+            if (hit.folder.id !== destFolderId) {
+              await api.updateRizgraphy({
+                target: 'item',
+                id: iid,
+                folder_id: destFolderId,
+              });
             }
           } else {
-            destFolder.items.push(await duplicateItem(srcItem, srcFolder.id === destFolderId));
+            const dupName =
+              hit.folder.id === destFolderId
+                ? hit.item.name.replace(/(\.[^.]+)?$/, ' (salinan)$1')
+                : hit.item.name;
+            await api.uploadRizgraphyItem({
+              folder_id: destFolderId,
+              id: uid(),
+              type: hit.item.type,
+              media: hit.item.media,
+              thumb: hit.item.thumb,
+              name: dupName,
+              cap: hit.item.cap,
+              size: hit.item.size,
+              at: Date.now(),
+            });
           }
           count += 1;
         }
       }
-    }
 
-    if (clipboard.mode === 'cut') setClipboard(null);
-    setSelectedIds(new Set());
-    commitData((prev) => ({ ...prev, folders: nextFolders }));
-    showToast(`${count} item ditempel`);
+      if (clipboard.mode === 'cut') setClipboard(null);
+      setSelectedIds(new Set());
+      await syncFromServer(false);
+      showToast(`${count} item ditempel ✓`);
+    } catch (err: any) {
+      showToast(err?.message || 'Gagal menempel item ke server');
+    } finally {
+      setIsMutating(false);
+    }
   };
 
   const handleDuplicateItems = async (targetId: string) => {
     const ids = !targetId || selectedIds.has(targetId) ? Array.from(selectedIds) : [targetId];
     if (!ids.length) return;
-    const nextFolders = structuredClone(dataRef.current.folders) as RizFolder[];
-    for (const iid of ids) {
-      for (const f of nextFolders) {
-        const hit = f.items.find((i) => i.id === iid);
-        if (hit) {
-          f.items.push(await duplicateItem(hit, true));
-          break;
-        }
+
+    setIsMutating(true);
+    try {
+      for (const iid of ids) {
+        const hit = findItem(iid);
+        if (!hit) continue;
+        await api.uploadRizgraphyItem({
+          folder_id: hit.folder.id,
+          id: uid(),
+          type: hit.item.type,
+          media: hit.item.media,
+          thumb: hit.item.thumb,
+          name: hit.item.name.replace(/(\.[^.]+)?$/, ' (salinan)$1'),
+          cap: hit.item.cap,
+          size: hit.item.size,
+          at: Date.now(),
+        });
       }
+      setSelectedIds(new Set());
+      await syncFromServer(false);
+      showToast('Diduplikat ✓');
+    } catch (err: any) {
+      showToast(err?.message || 'Gagal menduplikat file');
+    } finally {
+      setIsMutating(false);
     }
-    setSelectedIds(new Set());
-    commitData((prev) => ({ ...prev, folders: nextFolders }));
-    showToast('Diduplikat ✓');
   };
 
   const handleCopyOrShareFolder = async (f: RizFolder, share: boolean) => {
@@ -716,7 +717,7 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
   };
 
   const handlePackZip = async () => {
-    showToast('Menyiapkan paket…', true);
+    showToast('Menyiapkan paket backup…', true);
     const current = dataRef.current;
     const byId = (id: string) => current.folders.find((x) => x.id === id);
     const isExportable = (f: RizFolder): boolean =>
@@ -728,34 +729,35 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
     const zipFiles: Array<{ name: string; data: Uint8Array }> = [];
     const seen = new Set<string>();
 
-    const walk = async (obj: Record<string, any>) => {
-      for (const k of Object.keys(obj)) {
-        const v = obj[k];
-        if (typeof v === 'string' && v.startsWith('idb:')) {
-          const id = v.slice(4);
-          const entry = await idbGetMedia(id);
-          if (entry) {
-            const rawExt = (entry.name?.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
-            const ext = entry.blob.type === 'image/webp' ? 'webp' : rawExt;
-            const path = `media/${id}.${ext}`;
-            if (!seen.has(id)) {
-              seen.add(id);
-              zipFiles.push({
-                name: path,
-                data: new Uint8Array(await entry.blob.arrayBuffer()),
-              });
-            }
-            obj[k] = path;
-          } else {
-            obj[k] = '';
-          }
-        } else if (v && typeof v === 'object') {
-          await walk(v);
-        }
+    const fetchBinary = async (urlStr: string, fallbackName: string) => {
+      if (!urlStr || seen.has(urlStr)) return;
+      seen.add(urlStr);
+      try {
+        const res = await fetch(urlStr, { cache: 'no-store' });
+        if (!res.ok) return;
+        const buf = await res.arrayBuffer();
+        const rawExt =
+          (urlStr.split('?')[0].split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') ||
+          'bin';
+        zipFiles.push({
+          name: `media/${fallbackName}.${rawExt}`,
+          data: new Uint8Array(buf),
+        });
+      } catch {
+        // Skip binary download if blocked
       }
     };
 
-    await walk(exportObj as unknown as Record<string, any>);
+    if (exportObj.site.hero) {
+      await fetchBinary(exportObj.site.hero, 'hero');
+    }
+    for (const f of exportObj.folders) {
+      for (const it of f.items) {
+        if (it.media) await fetchBinary(it.media, `item-${it.id}`);
+        if (it.thumb && it.thumb !== it.media) await fetchBinary(it.thumb, `thumb-${it.id}`);
+      }
+    }
+
     zipFiles.unshift({
       name: 'rizgraphy-data.js',
       data: new TextEncoder().encode(`window.RIZ_DATA=${JSON.stringify(exportObj)};`),
@@ -766,7 +768,7 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
     a.href = URL.createObjectURL(blob);
     a.download = 'rizgraphy-paket.zip';
     a.click();
-    showToast('Paket diunduh ✓');
+    showToast('Paket backup diunduh ✓');
   };
 
   // Global keyboard shortcuts inside Drive tab
@@ -862,44 +864,35 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
     }
 
     setIsMutatingCategory(true);
-    let created: RizCategory = {
-      id: `cat-${uid()}`,
-      name: trimmed,
-      slug: slugifyRiz(trimmed) || `cat-${uid()}`,
-      folder_count: 0,
-    };
-
     try {
       const res = await api.mutateRizgraphyCategory({ action: 'create', name: trimmed });
+      let created: RizCategory = {
+        id: String(res?.data?.id ?? `cat-${uid()}`),
+        name: String(res?.data?.name ?? trimmed),
+        slug: String(res?.data?.slug ?? (slugifyRiz(trimmed) || `cat-${uid()}`)),
+        folder_count: Number(res?.data?.folder_count ?? 0),
+      };
+
       if (Array.isArray(res?.categories)) {
         const synced = normalizeRizCategories(res.categories, dataRef.current.folders);
         const match = synced.find((c) => c.name.toLowerCase() === trimmed.toLowerCase());
         if (match) created = match;
-        commitData((prev) => ({ ...prev, categories: synced }));
-        setIsMutatingCategory(false);
-        showToast('Kategori ditambahkan ✓');
-        return created;
+        setLocalData((prev) => ({ ...prev, categories: synced }));
+      } else {
+        setLocalData((prev) => ({
+          ...prev,
+          categories: [...(prev.categories || []), created],
+        }));
       }
-      const item = res?.data;
-      if (item && (item.id != null || item.name)) {
-        created = {
-          id: String(item.id ?? created.id),
-          name: String(item.name ?? trimmed),
-          slug: String(item.slug ?? created.slug),
-          folder_count: Number(item.folder_count ?? 0),
-        };
-      }
-    } catch {
-      // Fallback to local persistence when /api/rizgraphy/category is unavailable
+      await syncFromServer(false);
+      showToast('Kategori ditambahkan ke database ✓');
+      return created;
+    } catch (err: any) {
+      showToast(err?.message || 'Gagal menambah kategori ke database');
+      return null;
+    } finally {
+      setIsMutatingCategory(false);
     }
-
-    commitData((prev) => ({
-      ...prev,
-      categories: [...(prev.categories || []), created],
-    }));
-    setIsMutatingCategory(false);
-    showToast('Kategori ditambahkan ✓');
-    return created;
   };
 
   const handleRenameCategory = async (cat: RizCategory, rawNewName: string) => {
@@ -926,42 +919,43 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
 
     try {
       await api.mutateRizgraphyCategory({ action: 'update', id: cat.id, name: nextName });
-    } catch {
-      // Silent local fallback if backend endpoint is unavailable
+      setLocalData((prev) => ({
+        ...prev,
+        categories: (prev.categories || []).map((c) =>
+          c.id === cat.id ? { ...c, name: nextName, slug: nextSlug } : c
+        ),
+        folders: prev.folders.map((f) =>
+          f.cat.trim().toLowerCase() === oldKey ? { ...f, cat: nextName } : f
+        ),
+      }));
+      setEditingCatId(null);
+      setEditingCatName('');
+      await syncFromServer(false);
+      showToast('Kategori diperbarui di database ✓');
+    } catch (err: any) {
+      showToast(err?.message || 'Gagal memperbarui kategori');
+    } finally {
+      setIsMutatingCategory(false);
     }
-
-    commitData((prev) => ({
-      ...prev,
-      categories: (prev.categories || []).map((c) =>
-        c.id === cat.id ? { ...c, name: nextName, slug: nextSlug } : c
-      ),
-      folders: prev.folders.map((f) =>
-        f.cat.trim().toLowerCase() === oldKey ? { ...f, cat: nextName } : f
-      ),
-    }));
-
-    setEditingCatId(null);
-    setEditingCatName('');
-    setIsMutatingCategory(false);
-    showToast('Kategori diperbarui ✓');
   };
 
   const handleDeleteCategory = async (cat: RizCategory) => {
-    if (!window.confirm(`Hapus kategori "${cat.name}" dari daftar kategori?`)) return;
+    if (!window.confirm(`Hapus kategori "${cat.name}" dari daftar kategori database?`)) return;
     setIsMutatingCategory(true);
 
     try {
       await api.mutateRizgraphyCategory({ action: 'delete', id: cat.id });
-    } catch {
-      // Silent local fallback
+      setLocalData((prev) => ({
+        ...prev,
+        categories: (prev.categories || []).filter((c) => c.id !== cat.id),
+      }));
+      await syncFromServer(false);
+      showToast('Kategori dihapus dari database ✓');
+    } catch (err: any) {
+      showToast(err?.message || 'Gagal menghapus kategori');
+    } finally {
+      setIsMutatingCategory(false);
     }
-
-    commitData((prev) => ({
-      ...prev,
-      categories: (prev.categories || []).filter((c) => c.id !== cat.id),
-    }));
-    setIsMutatingCategory(false);
-    showToast('Kategori dihapus ✓');
   };
 
   // ---------- Render Helpers ----------
@@ -1178,11 +1172,36 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
     );
   };
 
+  const saveSiteToServer = useCallback(
+    async (sitePayload: RizSiteConfig, showSuccessToast = true) => {
+      setIsSavingSettings(true);
+      try {
+        await api.saveRizgraphySetting({
+          ...sitePayload,
+          hero_url: sitePayload.hero,
+          portfolio_url: sitePayload.portfolioUrl,
+          public_url: sitePayload.publicUrl,
+        });
+        if (showSuccessToast) showToast('Pengaturan disimpan ke database ✓');
+      } catch (err: any) {
+        showToast(err?.message || 'Gagal menyimpan pengaturan ke server');
+      } finally {
+        setIsSavingSettings(false);
+      }
+    },
+    [showToast]
+  );
+
   const updateSiteField = (key: keyof RizSiteConfig, val: string) => {
-    commitData((prev) => ({
+    const nextSite: RizSiteConfig = { ...dataRef.current.site, [key]: val };
+    setLocalData((prev) => ({
       ...prev,
-      site: { ...prev.site, [key]: val },
+      site: nextSite,
     }));
+    if (settingsTimerRef.current) clearTimeout(settingsTimerRef.current);
+    settingsTimerRef.current = setTimeout(() => {
+      saveSiteToServer(nextSite, false);
+    }, 900);
   };
 
   const modalItemResult = modal?.kind === 'file' ? findItem(modal.itemId) : null;
@@ -1524,7 +1543,9 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
               </div>
             )}
 
-            {qLower ? (
+            {isLoading ? (
+              <p className="em">Memuat data RIZGRAPHY dari server database…</p>
+            ) : qLower ? (
               <>
                 {matchedFolders.length > 0 && (
                   <>
@@ -1571,7 +1592,7 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
                   </>
                 )}
                 {!currentFolder && !matchedFolders.length && (
-                  <p className="em">Belum ada folder. Buat folder pertamamu.</p>
+                  <p className="em">Belum ada folder di database. Buat folder pertamamu.</p>
                 )}
               </>
             ) : (
@@ -1583,7 +1604,7 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
                     {matchedItems.map(renderItemListRow)}
                   </div>
                 ) : (
-                  !currentFolder && <p className="em">Belum ada folder. Buat folder pertamamu.</p>
+                  !currentFolder && <p className="em">Belum ada folder di database. Buat folder pertamamu.</p>
                 )}
               </>
             )}
@@ -1780,15 +1801,31 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
                     <button
                       type="button"
                       className="bt d"
+                      disabled={isSavingSettings}
                       onClick={async () => {
-                        await idbDeleteMedia(data.site.hero);
-                        updateSiteField('hero', '');
+                        const nextSite = { ...dataRef.current.site, hero: '' };
+                        setLocalData((prev) => ({ ...prev, site: nextSite }));
+                        await saveSiteToServer(nextSite, true);
                       }}
                     >
                       Hapus
                     </button>
                   )}
                 </div>
+              </div>
+
+              <div className="acts" style={{ marginTop: 24 }}>
+                <button
+                  type="button"
+                  className="bt"
+                  disabled={isSavingSettings}
+                  onClick={() => {
+                    if (settingsTimerRef.current) clearTimeout(settingsTimerRef.current);
+                    saveSiteToServer(dataRef.current.site, true);
+                  }}
+                >
+                  {isSavingSettings ? 'Menyimpan…' : 'Simpan Pengaturan'}
+                </button>
               </div>
             </div>
           </div>
@@ -1799,53 +1836,43 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
             <h1>Publikasi</h1>
             <div className="wd" style={{ marginTop: 28 }}>
               <div className="note">
-                <b>Agar web publik bisa dilihat orang lain:</b>
+                <b>Sinkronisasi Database Produksi Aktif:</b>
                 <ol>
                   <li>
-                    Klik <b>Unduh paket (.zip)</b>.
+                    Seluruh folder, foto, video, kategori, dan pengaturan langsung disimpan ke server
+                    database <code>api-portofolio.mkverse.my.id</code>.
                   </li>
                   <li>
-                    Ekstrak. Isinya <code>rizgraphy-data.js</code> dan folder <code>media/</code>.
+                    Folder <b>Publik</b> langsung tampil di <code>/rizgraphy</code> pada seluruh
+                    perangkat dan jaringan.
                   </li>
                   <li>
-                    Unggah keduanya ke folder yang sama dengan <code>rizgraphy.html</code>.
+                    Folder <b>Tautan</b> tidak tampil di daftar publik, hanya dapat dibuka lewat
+                    tautan uniknya. Folder <b>Privat</b> hanya tampil di Admin Panel.
                   </li>
                 </ol>
-                <br />
-                Folder <b>Publik</b> tampil di beranda dan pencarian. Folder <b>Tautan</b> tidak
-                tampil di daftar, hanya terbuka lewat link-nya, tetapi datanya tetap ada di file
-                paket, jadi jangan dipakai untuk rahasia. Folder <b>Privat</b> tidak ikut diekspor
-                sama sekali.
-                <br />
-                <br />
-                Foto dan video disimpan secara lokal dan disinkronkan saat koneksi tersedia.
-                Cadangkan lewat paket .zip secara berkala.
               </div>
 
               <p className="mt" style={{ marginBottom: 22 }}>
-                {storageInfo}
+                {`Terhubung ke server database · ${data.folders.length} folder · ${data.folders.reduce(
+                  (acc, f) => acc + f.items.length,
+                  0
+                )} media · ${masterCategories.length} kategori.`}
               </p>
 
               <div className="acts">
-                <button type="button" className="bt" onClick={handlePackZip}>
-                  Unduh paket (.zip)
-                </button>
                 <button
                   type="button"
-                  className="bt d"
-                  onClick={() => {
-                    if (!window.confirm('Hapus SEMUA folder, foto, dan video di browser ini?'))
-                      return;
-                    try {
-                      localStorage.removeItem(RIZ_STORAGE_KEY);
-                    } catch {
-                      // ignore
-                    }
-                    indexedDB.deleteDatabase('rizgraphy_media');
-                    setTimeout(() => window.location.reload(), 300);
+                  className="bt"
+                  onClick={async () => {
+                    await syncFromServer(true);
+                    showToast('Data disegarkan dari database ✓');
                   }}
                 >
-                  Hapus semua data
+                  Segarkan dari server
+                </button>
+                <button type="button" className="bt o" onClick={handlePackZip}>
+                  Unduh backup paket (.zip)
                 </button>
               </div>
             </div>
@@ -2032,32 +2059,18 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
                     <button
                       type="button"
                       className="bt"
-                      onClick={() => {
+                      disabled={isMutating}
+                      onClick={async () => {
                         const trimmed = folderName.trim();
                         if (!trimmed) {
                           showToast('Isi nama folder');
                           return;
                         }
-                        if (modal.id) {
-                          const targetId = modal.id;
-                          commitData((prev) => ({
-                            ...prev,
-                            folders: prev.folders.map((f) =>
-                              f.id === targetId
-                                ? {
-                                    ...f,
-                                    name: trimmed,
-                                    desc: folderDesc,
-                                    cat: folderCat.trim(),
-                                    date: folderDate,
-                                    vis: folderVis,
-                                    cover_ratio: folderRatio,
-                                  }
-                                : f
-                            ),
-                          }));
-                          api
-                            .updateRizgraphy({
+                        setIsMutating(true);
+                        try {
+                          if (modal.id) {
+                            const targetId = modal.id;
+                            await api.updateRizgraphy({
                               target: 'folder',
                               id: targetId,
                               name: trimmed,
@@ -2066,46 +2079,71 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
                               date: folderDate,
                               vis: folderVis,
                               cover_ratio: folderRatio,
-                            })
-                            .catch(() => {});
-                        } else {
-                          const newId = uid();
-                          const newFolder: RizFolder = {
-                            id: newId,
-                            parent: modal.parent,
-                            name: trimmed,
-                            slug: `${slugifyRiz(trimmed)}-${newId.slice(-4)}`,
-                            desc: folderDesc,
-                            cat: folderCat.trim(),
-                            vis: folderVis,
-                            date: folderDate,
-                            cover: '',
-                            cover_ratio: folderRatio,
-                            items: [],
-                          };
-                          commitData((prev) => ({
-                            ...prev,
-                            folders: [...prev.folders, newFolder],
-                          }));
-                          api
-                            .createRizgraphyFolder({
-                              id: newFolder.id,
-                              parent: newFolder.parent,
-                              name: newFolder.name,
-                              slug: newFolder.slug,
-                              desc: newFolder.desc,
-                              cat: newFolder.cat,
-                              vis: newFolder.vis,
-                              date: newFolder.date,
-                              cover: newFolder.cover,
-                              cover_ratio: newFolder.cover_ratio,
-                            })
-                            .catch(() => {});
+                            });
+                            setLocalData((prev) => ({
+                              ...prev,
+                              folders: prev.folders.map((f) =>
+                                f.id === targetId
+                                  ? {
+                                      ...f,
+                                      name: trimmed,
+                                      desc: folderDesc,
+                                      cat: folderCat.trim(),
+                                      date: folderDate,
+                                      vis: folderVis,
+                                      cover_ratio: folderRatio,
+                                    }
+                                  : f
+                              ),
+                            }));
+                            await syncFromServer(false);
+                            showToast('Folder diperbarui di database ✓');
+                          } else {
+                            const newId = uid();
+                            const slug = `${slugifyRiz(trimmed)}-${newId.slice(-4)}`;
+                            const res = await api.createRizgraphyFolder({
+                              id: newId,
+                              parent: modal.parent,
+                              name: trimmed,
+                              slug,
+                              desc: folderDesc,
+                              cat: folderCat.trim(),
+                              vis: folderVis,
+                              date: folderDate,
+                              cover: '',
+                              cover_ratio: folderRatio,
+                            });
+                            const created = res?.data;
+                            const newFolder: RizFolder = {
+                              id: String(created?.id ?? newId),
+                              parent: String(created?.parent ?? modal.parent),
+                              name: String(created?.name ?? trimmed),
+                              slug: String(created?.slug ?? slug),
+                              desc: String(created?.desc ?? folderDesc),
+                              cat: String(created?.cat ?? folderCat.trim()),
+                              vis: created?.vis === 'private' || created?.vis === 'link' ? created.vis : folderVis,
+                              date: String(created?.date ?? folderDate),
+                              cover: String(created?.cover ?? ''),
+                              cover_url: resolveMediaUrl(created?.cover_url ?? ''),
+                              cover_ratio: normalizeCoverRatio(created?.cover_ratio ?? folderRatio),
+                              items: [],
+                            };
+                            setLocalData((prev) => ({
+                              ...prev,
+                              folders: [...prev.folders, newFolder],
+                            }));
+                            await syncFromServer(false);
+                            showToast('Folder disimpan ke database ✓');
+                          }
+                          setModal(null);
+                        } catch (err: any) {
+                          showToast(err?.message || 'Gagal menyimpan folder ke database');
+                        } finally {
+                          setIsMutating(false);
                         }
-                        setModal(null);
                       }}
                     >
-                      Simpan
+                      {isMutating ? 'Menyimpan…' : 'Simpan'}
                     </button>
                     <button type="button" className="bt o" onClick={() => setModal(null)}>
                       Batal
@@ -2158,37 +2196,55 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
                   <button
                     type="button"
                     className="bt"
-                    onClick={() => {
-                      const updatedItem: RizItem = {
-                        ...modalItemResult.item,
-                        cap: fileCapInput,
-                        name: fileNameInput.trim() || modalItemResult.item.name,
-                      };
-                      commitData((prev) => {
-                        let nextFolders = prev.folders.map((f) => {
-                          if (f.id === modalItemResult.folder.id && fileFolderInput !== f.id) {
-                            return {
-                              ...f,
-                              items: f.items.filter((i) => i.id !== updatedItem.id),
-                            };
-                          }
-                          if (f.id === fileFolderInput && modalItemResult.folder.id === f.id) {
-                            return {
-                              ...f,
-                              items: f.items.map((i) => (i.id === updatedItem.id ? updatedItem : i)),
-                            };
-                          }
-                          if (f.id === fileFolderInput && modalItemResult.folder.id !== f.id) {
-                            return {
-                              ...f,
-                              items: [...f.items, updatedItem],
-                            };
-                          }
-                          return f;
+                    disabled={isMutating}
+                    onClick={async () => {
+                      const nextName = fileNameInput.trim() || modalItemResult.item.name;
+                      setIsMutating(true);
+                      try {
+                        await api.updateRizgraphy({
+                          target: 'item',
+                          id: modalItemResult.item.id,
+                          name: nextName,
+                          cap: fileCapInput,
+                          folder_id: fileFolderInput,
                         });
-                        return { ...prev, folders: nextFolders };
-                      });
-                      setModal(null);
+                        const updatedItem: RizItem = {
+                          ...modalItemResult.item,
+                          cap: fileCapInput,
+                          name: nextName,
+                        };
+                        setLocalData((prev) => ({
+                          ...prev,
+                          folders: prev.folders.map((f) => {
+                            if (f.id === modalItemResult.folder.id && fileFolderInput !== f.id) {
+                              return {
+                                ...f,
+                                items: f.items.filter((i) => i.id !== updatedItem.id),
+                              };
+                            }
+                            if (f.id === fileFolderInput && modalItemResult.folder.id === f.id) {
+                              return {
+                                ...f,
+                                items: f.items.map((i) => (i.id === updatedItem.id ? updatedItem : i)),
+                              };
+                            }
+                            if (f.id === fileFolderInput && modalItemResult.folder.id !== f.id) {
+                              return {
+                                ...f,
+                                items: [...f.items, updatedItem],
+                              };
+                            }
+                            return f;
+                          }),
+                        }));
+                        await syncFromServer(false);
+                        setModal(null);
+                        showToast('File diperbarui ✓');
+                      } catch (err: any) {
+                        showToast(err?.message || 'Gagal memperbarui file');
+                      } finally {
+                        setIsMutating(false);
+                      }
                     }}
                   >
                     Simpan
@@ -2196,27 +2252,36 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
                   <button
                     type="button"
                     className="bt o"
-                    onClick={() => {
+                    disabled={isMutating}
+                    onClick={async () => {
                       const targetFolder = modalItemResult.folder;
-                      const coverItemId = modalItemResult.item.id;
-                      commitData((prev) => ({
-                        ...prev,
-                        folders: prev.folders.map((f) =>
-                          f.id === targetFolder.id
-                            ? { ...f, cover: coverItemId }
-                            : f
-                        ),
-                      }));
-                      api
-                        .updateRizgraphy({
+                      const coverItem = modalItemResult.item;
+                      const coverUrl = coverItem.thumb || (coverItem.type === 'image' ? coverItem.media : '');
+                      setIsMutating(true);
+                      try {
+                        await api.updateRizgraphy({
                           target: 'folder',
                           id: targetFolder.id,
-                          cover: coverItemId,
+                          cover: coverItem.id,
+                          cover_url: coverUrl,
                           cover_ratio: targetFolder.cover_ratio || '1/1.02',
-                        })
-                        .catch(() => {});
-                      setModal(null);
-                      showToast('Sampul diatur ✓');
+                        });
+                        setLocalData((prev) => ({
+                          ...prev,
+                          folders: prev.folders.map((f) =>
+                            f.id === targetFolder.id
+                              ? { ...f, cover: coverItem.id, cover_url: coverUrl }
+                              : f
+                          ),
+                        }));
+                        await syncFromServer(false);
+                        setModal(null);
+                        showToast('Sampul diatur ke database ✓');
+                      } catch (err: any) {
+                        showToast(err?.message || 'Gagal mengatur sampul');
+                      } finally {
+                        setIsMutating(false);
+                      }
                     }}
                   >
                     Jadikan sampul
@@ -2224,19 +2289,38 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
                   <button
                     type="button"
                     className="bt d"
+                    disabled={isMutating}
                     onClick={async () => {
-                      if (!window.confirm('Hapus file ini?')) return;
-                      const updated = await deleteItemsFromFolder(
-                        modalItemResult.folder,
-                        new Set([modalItemResult.item.id])
-                      );
-                      commitData((prev) => ({
-                        ...prev,
-                        folders: prev.folders.map((f) =>
-                          f.id === modalItemResult.folder.id ? updated : f
-                        ),
-                      }));
-                      setModal(null);
+                      if (!window.confirm('Hapus file ini dari database?')) return;
+                      setIsMutating(true);
+                      try {
+                        await api.deleteRizgraphy({
+                          target: 'item',
+                          id: modalItemResult.item.id,
+                          folder_id: modalItemResult.folder.id,
+                        });
+                        setLocalData((prev) => ({
+                          ...prev,
+                          folders: prev.folders.map((f) => {
+                            if (f.id !== modalItemResult.folder.id) return f;
+                            const remaining = f.items.filter((i) => i.id !== modalItemResult.item.id);
+                            const removedCover = f.cover === modalItemResult.item.id;
+                            return {
+                              ...f,
+                              items: remaining,
+                              cover: removedCover ? '' : f.cover,
+                              cover_url: removedCover ? '' : f.cover_url,
+                            };
+                          }),
+                        }));
+                        await syncFromServer(false);
+                        setModal(null);
+                        showToast('File dihapus ✓');
+                      } catch (err: any) {
+                        showToast(err?.message || 'Gagal menghapus file');
+                      } finally {
+                        setIsMutating(false);
+                      }
                     }}
                   >
                     Hapus
@@ -2269,40 +2353,44 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
                   <button
                     type="button"
                     className="bt"
-                    onClick={() => {
-                      if (modal.targetKind === 'f') {
-                        commitData((prev) => ({
-                          ...prev,
-                          folders: prev.folders.map((f) =>
-                            f.id === modal.targetId ? { ...f, parent: moveTargetId } : f
-                          ),
-                        }));
-                      } else if (moveTargetId) {
-                        const ids =
-                          !modal.targetId || selectedIds.has(modal.targetId)
-                            ? new Set(selectedIds)
-                            : new Set([modal.targetId]);
-                        const movedItems: RizItem[] = [];
-                        let nextFolders = dataRef.current.folders.map((f) => {
-                          if (f.id === moveTargetId) return f;
-                          const matched = f.items.filter((i) => ids.has(i.id));
-                          if (!matched.length) return f;
-                          movedItems.push(...matched);
-                          const remaining = f.items.filter((i) => !ids.has(i.id));
-                          return {
-                            ...f,
-                            items: remaining,
-                            cover: remaining.some((i) => i.id === f.cover) ? f.cover : '',
-                          };
-                        });
-                        nextFolders = nextFolders.map((f) =>
-                          f.id === moveTargetId ? { ...f, items: [...f.items, ...movedItems] } : f
-                        );
-                        setSelectedIds(new Set());
-                        commitData((prev) => ({ ...prev, folders: nextFolders }));
+                    disabled={isMutating}
+                    onClick={async () => {
+                      setIsMutating(true);
+                      try {
+                        if (modal.targetKind === 'f') {
+                          await api.updateRizgraphy({
+                            target: 'folder',
+                            id: modal.targetId,
+                            parent: moveTargetId,
+                          });
+                          setLocalData((prev) => ({
+                            ...prev,
+                            folders: prev.folders.map((f) =>
+                              f.id === modal.targetId ? { ...f, parent: moveTargetId } : f
+                            ),
+                          }));
+                        } else if (moveTargetId) {
+                          const ids =
+                            !modal.targetId || selectedIds.has(modal.targetId)
+                              ? Array.from(selectedIds)
+                              : [modal.targetId];
+                          for (const iid of ids) {
+                            await api.updateRizgraphy({
+                              target: 'item',
+                              id: iid,
+                              folder_id: moveTargetId,
+                            });
+                          }
+                          setSelectedIds(new Set());
+                        }
+                        await syncFromServer(false);
+                        setModal(null);
+                        showToast('Dipindahkan ✓');
+                      } catch (err: any) {
+                        showToast(err?.message || 'Gagal memindahkan ke server');
+                      } finally {
+                        setIsMutating(false);
                       }
-                      setModal(null);
-                      showToast('Dipindahkan ✓');
                     }}
                   >
                     Pindahkan
@@ -2323,19 +2411,26 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
                     autoFocus
                     value={renameInput}
                     onChange={(e) => setRenameInput(e.target.value)}
-                    onKeyDown={(e) => {
+                    onKeyDown={async (e) => {
                       if (e.key === 'Enter') {
                         const v = renameInput.trim();
-                        if (v) {
+                        if (!v) return;
+                        setIsMutating(true);
+                        try {
+                          await api.updateRizgraphy({
+                            target: modal.targetKind === 'f' ? 'folder' : 'item',
+                            id: modal.targetId,
+                            name: v,
+                          });
                           if (modal.targetKind === 'f') {
-                            commitData((prev) => ({
+                            setLocalData((prev) => ({
                               ...prev,
                               folders: prev.folders.map((f) =>
                                 f.id === modal.targetId ? { ...f, name: v } : f
                               ),
                             }));
                           } else {
-                            commitData((prev) => ({
+                            setLocalData((prev) => ({
                               ...prev,
                               folders: prev.folders.map((f) => ({
                                 ...f,
@@ -2345,8 +2440,14 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
                               })),
                             }));
                           }
+                          await syncFromServer(false);
+                          setModal(null);
+                          showToast('Nama diperbarui ✓');
+                        } catch (err: any) {
+                          showToast(err?.message || 'Gagal mengganti nama');
+                        } finally {
+                          setIsMutating(false);
                         }
-                        setModal(null);
                       }
                     }}
                   />
@@ -2355,18 +2456,29 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
                   <button
                     type="button"
                     className="bt"
-                    onClick={() => {
+                    disabled={isMutating}
+                    onClick={async () => {
                       const v = renameInput.trim();
-                      if (v) {
+                      if (!v) {
+                        setModal(null);
+                        return;
+                      }
+                      setIsMutating(true);
+                      try {
+                        await api.updateRizgraphy({
+                          target: modal.targetKind === 'f' ? 'folder' : 'item',
+                          id: modal.targetId,
+                          name: v,
+                        });
                         if (modal.targetKind === 'f') {
-                          commitData((prev) => ({
+                          setLocalData((prev) => ({
                             ...prev,
                             folders: prev.folders.map((f) =>
                               f.id === modal.targetId ? { ...f, name: v } : f
                             ),
                           }));
                         } else {
-                          commitData((prev) => ({
+                          setLocalData((prev) => ({
                             ...prev,
                             folders: prev.folders.map((f) => ({
                               ...f,
@@ -2376,8 +2488,14 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
                             })),
                           }));
                         }
+                        await syncFromServer(false);
+                        setModal(null);
+                        showToast('Nama diperbarui ✓');
+                      } catch (err: any) {
+                        showToast(err?.message || 'Gagal mengganti nama');
+                      } finally {
+                        setIsMutating(false);
                       }
-                      setModal(null);
                     }}
                   >
                     Simpan
@@ -2483,26 +2601,34 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
               <button
                 type="button"
                 disabled={selectedIds.size !== 1}
-                onClick={() => {
+                onClick={async () => {
                   const hit = findItem(ctxMenu.targetId);
+                  setCtxMenu(null);
                   if (hit) {
-                    commitData((prev) => ({
-                      ...prev,
-                      folders: prev.folders.map((f) =>
-                        f.id === hit.folder.id ? { ...f, cover: hit.item.id } : f
-                      ),
-                    }));
-                    api
-                      .updateRizgraphy({
+                    const coverUrl =
+                      hit.item.thumb || (hit.item.type === 'image' ? hit.item.media : '');
+                    try {
+                      await api.updateRizgraphy({
                         target: 'folder',
                         id: hit.folder.id,
                         cover: hit.item.id,
+                        cover_url: coverUrl,
                         cover_ratio: hit.folder.cover_ratio || '1/1.02',
-                      })
-                      .catch(() => {});
-                    showToast('Sampul diatur ✓');
+                      });
+                      setLocalData((prev) => ({
+                        ...prev,
+                        folders: prev.folders.map((f) =>
+                          f.id === hit.folder.id
+                            ? { ...f, cover: hit.item.id, cover_url: coverUrl }
+                            : f
+                        ),
+                      }));
+                      await syncFromServer(false);
+                      showToast('Sampul diatur ke database ✓');
+                    } catch (err: any) {
+                      showToast(err?.message || 'Gagal mengatur sampul');
+                    }
                   }
-                  setCtxMenu(null);
                 }}
               >
                 Jadikan sampul

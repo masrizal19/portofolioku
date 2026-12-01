@@ -1,15 +1,15 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { resolveMediaUrl } from '../services/api';
 import {
-  DEFAULT_RIZ_DATA,
+  EMPTY_RIZ_DATA,
   RizData,
   RizFolder,
   RizItem,
-  fetchRizData,
+  fetchRizPublicData,
   formatFolderCount,
   getFolderCover,
   getRizKids,
   getRizTree,
-  resolveRizMediaUrl,
 } from '../data/rizgraphy';
 
 interface RizgraphyPublicProps {
@@ -17,45 +17,21 @@ interface RizgraphyPublicProps {
 }
 
 function RizMediaImg({ value, alt = '' }: { value?: string; alt?: string }) {
-  const [src, setSrc] = useState<string>('');
-
-  useEffect(() => {
-    let active = true;
-    if (!value) {
-      setSrc('');
-      return;
-    }
-    resolveRizMediaUrl(value).then((resolved) => {
-      if (active) setSrc(resolved);
-    });
-    return () => {
-      active = false;
-    };
-  }, [value]);
-
-  if (!value || !src) return null;
+  const src = resolveMediaUrl(value);
+  if (!src) return null;
   return <img src={src} alt={alt} loading="lazy" referrerPolicy="no-referrer" />;
 }
 
 function RizLightboxVideo({ value }: { value: string }) {
-  const [src, setSrc] = useState<string>('');
-
-  useEffect(() => {
-    let active = true;
-    resolveRizMediaUrl(value).then((resolved) => {
-      if (active) setSrc(resolved);
-    });
-    return () => {
-      active = false;
-    };
-  }, [value]);
-
+  const src = resolveMediaUrl(value);
   if (!src) return null;
   return <video src={src} controls playsInline autoPlay />;
 }
 
 export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
-  const [rawData, setRawData] = useState<RizData>(DEFAULT_RIZ_DATA);
+  const [rawData, setRawData] = useState<RizData>(EMPTY_RIZ_DATA);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
   const [activeNav, setActiveNav] = useState<'home' | 'projects' | 'about'>('home');
@@ -87,22 +63,55 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
   const detailFolderRef = useRef<RizFolder | null>(null);
   detailFolderRef.current = detailFolder;
 
-  // Load RIZGRAPHY data (API + localStorage/demo fallback)
+  const lastFetchAtRef = useRef(0);
+  const isFetchingRef = useRef(false);
+
+  const loadPublicData = useCallback(async (showSkeleton = false) => {
+    if (isFetchingRef.current) return;
+    isFetchingRef.current = true;
+    if (showSkeleton) setIsLoading(true);
+    try {
+      const loaded = await fetchRizPublicData();
+      setRawData(loaded);
+      setLoadError(null);
+      lastFetchAtRef.current = Date.now();
+    } catch (err: any) {
+      setLoadError(err?.message || 'Gagal memuat data arsip dari server.');
+    } finally {
+      isFetchingRef.current = false;
+      setIsLoading(false);
+    }
+  }, []);
+
+  // Load RIZGRAPHY data directly from production API (no demo/localStorage) + auto-refresh on focus/visibility
   useEffect(() => {
-    let mounted = true;
     const prevTitle = document.title;
     document.title = 'RIZGRAPHY — Arsip Foto & Video';
 
-    fetchRizData().then((loaded) => {
-      if (mounted) setRawData(loaded);
-    });
+    loadPublicData(true);
+
+    const refreshIfStale = () => {
+      if (Date.now() - lastFetchAtRef.current > 1200) {
+        loadPublicData(false);
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        refreshIfStale();
+      }
+    };
+
+    window.addEventListener('focus', refreshIfStale);
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
-      mounted = false;
+      window.removeEventListener('focus', refreshIfStale);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       document.title = prevTitle;
       document.body.style.overflow = '';
     };
-  }, []);
+  }, [loadPublicData]);
 
   // Filter out private folders and descendants of private folders
   const data = useMemo<RizData>(() => {
@@ -291,7 +300,7 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
       window.removeEventListener('scroll', kick);
       window.removeEventListener('resize', layout);
     };
-  }, [filteredRoots.length]);
+  }, [filteredRoots.length, isLoading]);
 
   // Hash route #/p/{slug}
   useEffect(() => {
@@ -616,8 +625,33 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
           </div>
 
           <div className="track" ref={trackRef}>
-            {filteredRoots.length ? (
+            {isLoading ? (
+              [0, 1, 2].map((skIdx) => (
+                <div
+                  key={`skel-${skIdx}`}
+                  className="pc riz-skel"
+                  style={{ '--i': skIdx } as React.CSSProperties}
+                  aria-hidden="true"
+                >
+                  <div className="pi" />
+                  <div className="pn">
+                    <span className="riz-skel-line w-title" />
+                    <span className="riz-skel-line w-count" />
+                  </div>
+                  <span className="ln" />
+                </div>
+              ))
+            ) : loadError && !publicRoots.length ? (
+              <div className="riz-err-wrap">
+                <p className="em">{loadError}</p>
+                <button type="button" className="bt" onClick={() => loadPublicData(true)}>
+                  Muat ulang
+                </button>
+              </div>
+            ) : filteredRoots.length ? (
               filteredRoots.map(renderProjectCard)
+            ) : !publicRoots.length ? (
+              <p className="em">Belum ada project yang dipublikasikan.</p>
             ) : (
               <p className="em">
                 {category

@@ -300,11 +300,33 @@ export const api = {
     return this.get<{ success: boolean; data: any }>('/api/site', { skipAuth: true, timeout: 12000 });
   },
 
-  async getRizgraphy() {
+  async getRizgraphyPublic() {
+    const response = await fetch(`${API_BASE}/api/rizgraphy/read?t=${Date.now()}`, {
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+    });
+    const text = await response.text();
+    let parsed: any = null;
+    if (text.trim()) {
+      parsed = JSON.parse(text);
+    }
+    if (!response.ok || parsed?.success === false) {
+      throw new APIError({
+        message: parsed?.message || `Gagal memuat data RIZGRAPHY (HTTP ${response.status})`,
+        type: response.status >= 500 ? 'server' : 'unknown',
+        statusCode: response.status,
+      });
+    }
+    return parsed as { success?: boolean; data?: any; site?: any; folders?: any[]; categories?: any[] };
+  },
+
+  async getRizgraphy(skipAuth = false) {
     return this.get<{ success?: boolean; data?: any; site?: any; folders?: any[]; categories?: any[] }>(
-      '/api/rizgraphy/read',
+      `/api/rizgraphy/read?t=${Date.now()}`,
       {
-        timeout: 12000,
+        cache: 'no-store',
+        skipAuth,
+        timeout: 15000,
       }
     );
   },
@@ -315,10 +337,36 @@ export const api = {
     });
   },
 
-  async getRizgraphyCategories() {
-    return this.get<{ success?: boolean; data?: any[]; categories?: any[] }>('/api/rizgraphy/category', {
-      timeout: 10000,
-    });
+  async saveRizgraphySetting(payload: {
+    tagline?: string;
+    lead?: string;
+    about?: string;
+    portfolioUrl?: string;
+    portfolio_url?: string;
+    publicUrl?: string;
+    public_url?: string;
+    email?: string;
+    phone?: string;
+    hero?: string;
+    hero_url?: string;
+    hero_id?: string | number | null;
+  }) {
+    return this.post<{ success?: boolean; data?: any; message?: string }>(
+      '/api/rizgraphy/setting',
+      payload,
+      { timeout: 15000 }
+    );
+  },
+
+  async getRizgraphyCategories(skipAuth = false) {
+    return this.get<{ success?: boolean; data?: any[]; categories?: any[] }>(
+      `/api/rizgraphy/category?t=${Date.now()}`,
+      {
+        cache: 'no-store',
+        skipAuth,
+        timeout: 12000,
+      }
+    );
   },
 
   async mutateRizgraphyCategory(
@@ -344,6 +392,7 @@ export const api = {
     vis?: 'public' | 'link' | 'private';
     date?: string;
     cover?: string;
+    cover_url?: string;
     cover_ratio?: string;
   }) {
     return this.post<{ success?: boolean; data?: any; message?: string }>('/api/rizgraphy/create', payload, {
@@ -354,9 +403,21 @@ export const api = {
   async updateRizgraphy(payload: {
     target: 'folder' | 'item' | 'site';
     id?: string;
+    ids?: string[];
     [key: string]: any;
   }) {
     return this.post<{ success?: boolean; data?: any; message?: string }>('/api/rizgraphy/update', payload, {
+      timeout: 15000,
+    });
+  },
+
+  async deleteRizgraphy(payload: {
+    target: 'folder' | 'item' | 'items';
+    id?: string;
+    ids?: string[];
+    folder_id?: string;
+  }) {
+    return this.post<{ success?: boolean; data?: any; message?: string }>('/api/rizgraphy/delete', payload, {
       timeout: 15000,
     });
   },
@@ -368,6 +429,7 @@ export const api = {
     media: string;
     media_id?: string | number | null;
     thumb?: string;
+    thumb_id?: string | number | null;
     name: string;
     cap?: string;
     size?: number;
