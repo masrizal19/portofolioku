@@ -46,24 +46,61 @@ function readMetaContent(attr: 'name' | 'property', key: string): string {
   return document.querySelector<HTMLMetaElement>(`meta[${attr}="${key}"]`)?.content || '';
 }
 
+const RIZ_BATCH_SIZE = 18;
+
 function RizMediaImg({
   value,
+  fallbackValue,
   alt = '',
   loading = 'lazy',
+  fetchPriority,
 }: {
   value?: string;
+  fallbackValue?: string;
   alt?: string;
   loading?: 'lazy' | 'eager';
+  fetchPriority?: 'high' | 'low' | 'auto';
 }) {
-  const src = resolveMediaUrl(value);
-  if (!src) return null;
+  const primarySrc = resolveMediaUrl(value);
+  const secondarySrc = resolveMediaUrl(fallbackValue);
+  const [activeSrc, setActiveSrc] = useState(() => primarySrc || secondarySrc);
+  const [loaded, setLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement>(null);
+
+  useEffect(() => {
+    const next = primarySrc || secondarySrc;
+    setActiveSrc(next);
+    setLoaded(false);
+  }, [primarySrc, secondarySrc]);
+
+  useEffect(() => {
+    if (imgRef.current?.complete && imgRef.current.naturalWidth > 0) {
+      setLoaded(true);
+    }
+  }, [activeSrc]);
+
+  if (!activeSrc) return null;
   return (
     <img
-      src={src}
+      ref={imgRef}
+      src={activeSrc}
       alt={alt}
       loading={loading}
       decoding="async"
+      fetchPriority={fetchPriority}
       referrerPolicy="no-referrer"
+      style={{
+        opacity: loaded ? 1 : 0,
+        transition: 'opacity 0.28s ease-out, transform 1.3s cubic-bezier(.2,.7,.2,1), filter .8s',
+      }}
+      onLoad={() => setLoaded(true)}
+      onError={() => {
+        if (secondarySrc && activeSrc !== secondarySrc) {
+          setActiveSrc(secondarySrc);
+        } else {
+          setLoaded(true);
+        }
+      }}
     />
   );
 }
@@ -165,8 +202,10 @@ export default function RizgraphyPublic({ folderSlug = '', onNavigate }: Rizgrap
   detailFolderRef.current = detailFolder;
   const lastTrackedSlugRef = useRef<string | null>(null);
   const lastConsumedItemKeyRef = useRef<string | null>(null);
+  const [visibleCount, setVisibleCount] = useState<number>(RIZ_BATCH_SIZE);
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressTriggeredRef = useRef(false);
+  const loadMoreSentinelRef = useRef<HTMLDivElement>(null);
 
   const lastFetchAtRef = useRef(0);
   const isFetchingRef = useRef(false);
@@ -554,13 +593,22 @@ export default function RizgraphyPublic({ folderSlug = '', onNavigate }: Rizgrap
     }
   }, [folderSlug, data.folders, data.site.lead, heroCover, isLoading, onNavigate]);
 
-  // Masonry reveal inside detail view
+  // Reset progressive batch count & scroll position when switching detail folder
+  useEffect(() => {
+    setVisibleCount(RIZ_BATCH_SIZE);
+    if (viewRef.current) {
+      viewRef.current.scrollTop = 0;
+    }
+  }, [detailFolder?.id]);
+
+  // Masonry reveal inside detail view (runs for each progressively appended batch)
   useEffect(() => {
     const viewEl = viewRef.current;
     if (!detailFolder || !viewEl) return;
-    if (viewEl) viewEl.scrollTop = 0;
 
-    const nodes = Array.from(viewEl.querySelectorAll<HTMLElement>('.mi'));
+    const nodes = Array.from(viewEl.querySelectorAll<HTMLElement>('.mi:not(.in)'));
+    if (!nodes.length) return;
+
     if (!('IntersectionObserver' in window)) {
       nodes.forEach((n) => n.classList.add('in'));
       return;
@@ -575,14 +623,34 @@ export default function RizgraphyPublic({ folderSlug = '', onNavigate }: Rizgrap
           }
         });
       },
-      { root: viewEl, threshold: 0.08 }
+      { root: viewEl, threshold: 0.05, rootMargin: '120px' }
     );
     nodes.forEach((el, i) => {
       el.style.transitionDelay = `${(i % 3) * 0.08}s`;
       io.observe(el);
     });
     return () => io.disconnect();
-  }, [detailFolder]);
+  }, [detailFolder, visibleCount]);
+
+  // Progressive batch auto-load when scrolling near bottom of folder detail view
+  useEffect(() => {
+    const viewEl = viewRef.current;
+    const sentinelEl = loadMoreSentinelRef.current;
+    const total = detailFolder?.items.length || 0;
+    if (!detailFolder || !viewEl || !sentinelEl || visibleCount >= total) return;
+    if (!('IntersectionObserver' in window)) return;
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisibleCount((prev) => Math.min(total, prev + RIZ_BATCH_SIZE));
+        }
+      },
+      { root: viewEl, rootMargin: '400px' }
+    );
+    io.observe(sentinelEl);
+    return () => io.disconnect();
+  }, [detailFolder, visibleCount]);
 
   // Lightbox keyboard handling
   useEffect(() => {
@@ -768,7 +836,12 @@ export default function RizgraphyPublic({ folderSlug = '', onNavigate }: Rizgrap
           style={{ '--ratio': f.cover_ratio || '1/1.02' } as React.CSSProperties}
         >
           {coverSrc ? (
-            <RizMediaImg value={coverSrc} alt={f.name} />
+            <RizMediaImg
+              value={coverSrc}
+              alt={f.name}
+              loading={idx < 6 ? 'eager' : 'lazy'}
+              fetchPriority={idx < 6 ? 'high' : undefined}
+            />
           ) : (
             <div className="ph">
               <span>{f.name[0] || 'R'}</span>
@@ -786,6 +859,8 @@ export default function RizgraphyPublic({ folderSlug = '', onNavigate }: Rizgrap
 
   const detailSubfolders = detailFolder ? getRizKids(data.folders, detailFolder.id) : [];
   const detailItems: RizItem[] = detailFolder?.items || [];
+  const visibleDetailItems = detailItems.slice(0, visibleCount);
+  const remainingDetailItems = Math.max(0, detailItems.length - visibleDetailItems.length);
   const formattedDetailDate = detailFolder?.date
     ? new Date(`${detailFolder.date}T00:00`).toLocaleDateString('id-ID', {
         day: 'numeric',
@@ -1021,108 +1096,128 @@ export default function RizgraphyPublic({ folderSlug = '', onNavigate }: Rizgrap
               )}
 
               {detailItems.length > 0 ? (
-                <div className="mg">
-                  {detailItems.map((it, idx) => (
-                    <figure
-                      key={it.id}
-                      className="mi"
-                      onClick={() => {
-                        if (longPressTriggeredRef.current) {
-                          longPressTriggeredRef.current = false;
-                          return;
-                        }
-                        setLightboxIdx(idx);
-                      }}
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        setPubCtx({
-                          kind: 'item',
-                          x: e.clientX,
-                          y: e.clientY,
-                          item: it,
-                          index: idx,
-                          folder: detailFolder,
-                        });
-                      }}
-                      onTouchStart={(e) =>
-                        startLongPress(e, (x, y) => {
+                <>
+                  <div className="mg">
+                    {visibleDetailItems.map((it, idx) => (
+                      <figure
+                        key={it.id}
+                        className="mi"
+                        onClick={() => {
+                          if (longPressTriggeredRef.current) {
+                            longPressTriggeredRef.current = false;
+                            return;
+                          }
+                          setLightboxIdx(idx);
+                        }}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
                           setPubCtx({
                             kind: 'item',
-                            x,
-                            y,
+                            x: e.clientX,
+                            y: e.clientY,
                             item: it,
                             index: idx,
                             folder: detailFolder,
                           });
-                        })
-                      }
-                      onTouchMove={clearLongPress}
-                      onTouchEnd={clearLongPress}
-                      onTouchCancel={clearLongPress}
-                    >
-                      <div className="mw">
-                        <RizMediaImg
-                          value={it.type === 'video' ? it.thumb : it.thumb || it.media}
-                          alt={it.cap || it.name}
-                        />
-                        {it.type === 'video' && (
-                          <span className="pb">
-                            <svg viewBox="0 0 24 24" fill="currentColor">
-                              <path d="M6 4l14 8-14 8z" />
-                            </svg>
-                          </span>
-                        )}
-                        <div className="mi-acts" onClick={(e) => e.stopPropagation()}>
-                          <button
-                            type="button"
-                            className="mi-act-btn"
-                            title="Lihat ukuran penuh"
-                            aria-label={`Lihat ${it.name}`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setLightboxIdx(idx);
-                            }}
-                          >
-                            <svg
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="1.5"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
+                        }}
+                        onTouchStart={(e) =>
+                          startLongPress(e, (x, y) => {
+                            setPubCtx({
+                              kind: 'item',
+                              x,
+                              y,
+                              item: it,
+                              index: idx,
+                              folder: detailFolder,
+                            });
+                          })
+                        }
+                        onTouchMove={clearLongPress}
+                        onTouchEnd={clearLongPress}
+                        onTouchCancel={clearLongPress}
+                      >
+                        <div className="mw">
+                          <RizMediaImg
+                            value={it.type === 'video' ? it.thumb : it.thumb || it.media}
+                            fallbackValue={it.type === 'image' ? it.media : ''}
+                            alt={it.cap || it.name}
+                            loading={idx < 6 ? 'eager' : 'lazy'}
+                            fetchPriority={idx < 6 ? 'high' : undefined}
+                          />
+                          {it.type === 'video' && (
+                            <span className="pb">
+                              <svg viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M6 4l14 8-14 8z" />
+                              </svg>
+                            </span>
+                          )}
+                          <div className="mi-acts" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              className="mi-act-btn"
+                              title="Lihat ukuran penuh"
+                              aria-label={`Lihat ${it.name}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setLightboxIdx(idx);
+                              }}
                             >
-                              <path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z" />
-                              <circle cx="12" cy="12" r="2.8" />
-                            </svg>
-                          </button>
-                          <button
-                            type="button"
-                            className="mi-act-btn"
-                            title="Download file asli"
-                            aria-label={`Download ${it.name}`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleDownloadItem(it);
-                            }}
-                          >
-                            <svg
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="1.5"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
+                              <svg
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="1.5"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              >
+                                <path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z" />
+                                <circle cx="12" cy="12" r="2.8" />
+                              </svg>
+                            </button>
+                            <button
+                              type="button"
+                              className="mi-act-btn"
+                              title="Download file asli"
+                              aria-label={`Download ${it.name}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDownloadItem(it);
+                              }}
                             >
-                              <path d="M12 4v12m0 0-4.5-4.5M12 16l4.5-4.5M5 20h14" />
-                            </svg>
-                          </button>
+                              <svg
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="1.5"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              >
+                                <path d="M12 4v12m0 0-4.5-4.5M12 16l4.5-4.5M5 20h14" />
+                              </svg>
+                            </button>
+                          </div>
                         </div>
-                      </div>
-                      {it.cap && <figcaption>{it.cap}</figcaption>}
-                    </figure>
-                  ))}
-                </div>
+                        {it.cap && <figcaption>{it.cap}</figcaption>}
+                      </figure>
+                    ))}
+                  </div>
+                  {remainingDetailItems > 0 && (
+                    <div ref={loadMoreSentinelRef} className="riz-load-more-wrap">
+                      <button
+                        type="button"
+                        className="bt"
+                        onClick={() =>
+                          setVisibleCount((prev) =>
+                            Math.min(detailItems.length, prev + RIZ_BATCH_SIZE)
+                          )
+                        }
+                      >
+                        Tampilkan Foto Lainnya ({remainingDetailItems})
+                      </button>
+                    </div>
+                  )}
+                </>
               ) : (
                 !detailSubfolders.length && (
                   <p className="em" style={{ marginTop: '6vh' }}>

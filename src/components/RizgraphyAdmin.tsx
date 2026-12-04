@@ -74,24 +74,61 @@ const VIS_LABELS: Record<RizFolder['vis'], string> = {
   private: 'Privat',
 };
 
+const RIZ_ADMIN_BATCH_SIZE = 18;
+
 function RizAdminThumb({
   value,
+  fallbackValue,
   fallback,
   eager = false,
+  fetchPriority,
 }: {
   value?: string;
+  fallbackValue?: string;
   fallback: React.ReactNode;
   eager?: boolean;
+  fetchPriority?: 'high' | 'low' | 'auto';
 }) {
-  const src = resolveMediaUrl(value);
-  if (!src) return <>{fallback}</>;
+  const primarySrc = resolveMediaUrl(value);
+  const secondarySrc = resolveMediaUrl(fallbackValue);
+  const [activeSrc, setActiveSrc] = useState(() => primarySrc || secondarySrc);
+  const [loaded, setLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement>(null);
+
+  useEffect(() => {
+    const next = primarySrc || secondarySrc;
+    setActiveSrc(next);
+    setLoaded(false);
+  }, [primarySrc, secondarySrc]);
+
+  useEffect(() => {
+    if (imgRef.current?.complete && imgRef.current.naturalWidth > 0) {
+      setLoaded(true);
+    }
+  }, [activeSrc]);
+
+  if (!activeSrc) return <>{fallback}</>;
   return (
     <img
-      src={src}
+      ref={imgRef}
+      src={activeSrc}
       alt=""
       loading={eager ? 'eager' : 'lazy'}
       decoding="async"
+      fetchPriority={fetchPriority}
       referrerPolicy="no-referrer"
+      style={{
+        opacity: loaded ? 1 : 0,
+        transition: 'opacity 0.28s ease-out, transform 1s cubic-bezier(.2,.7,.2,1)',
+      }}
+      onLoad={() => setLoaded(true)}
+      onError={() => {
+        if (secondarySrc && activeSrc !== secondarySrc) {
+          setActiveSrc(secondarySrc);
+        } else {
+          setLoaded(true);
+        }
+      }}
     />
   );
 }
@@ -172,11 +209,13 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
   const [editingCatId, setEditingCatId] = useState<string | null>(null);
   const [editingCatName, setEditingCatName] = useState('');
   const [isMutatingCategory, setIsMutatingCategory] = useState(false);
+  const [visibleCount, setVisibleCount] = useState<number>(RIZ_ADMIN_BATCH_SIZE);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const heroInputRef = useRef<HTMLInputElement>(null);
   const coverFileInputRef = useRef<HTMLInputElement>(null);
   const cropStageRef = useRef<HTMLDivElement>(null);
+  const adminLoadMoreSentinelRef = useRef<HTMLDivElement>(null);
   const cropDragRef = useRef<{
     pointerId: number;
     startX: number;
@@ -967,6 +1006,35 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
     return currentFolder ? sortItems(currentFolder.items) : [];
   }, [data.folders, currentFolder, qLower, sortKey]);
 
+  const visibleItems = useMemo(
+    () => matchedItems.slice(0, visibleCount),
+    [matchedItems, visibleCount]
+  );
+  const remainingItemsCount = Math.max(0, matchedItems.length - visibleItems.length);
+
+  // Reset progressive batch limit when switching folder, search query, or sort order
+  useEffect(() => {
+    setVisibleCount(RIZ_ADMIN_BATCH_SIZE);
+  }, [curFolderId, qLower, sortKey]);
+
+  // Progressive batch auto-load on scroll in Drive tab
+  useEffect(() => {
+    const sentinelEl = adminLoadMoreSentinelRef.current;
+    if (tab !== 'drive' || !sentinelEl || visibleCount >= matchedItems.length) return;
+    if (!('IntersectionObserver' in window)) return;
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisibleCount((prev) => Math.min(matchedItems.length, prev + RIZ_ADMIN_BATCH_SIZE));
+        }
+      },
+      { rootMargin: '400px' }
+    );
+    io.observe(sentinelEl);
+    return () => io.disconnect();
+  }, [tab, visibleCount, matchedItems.length, viewMode, qLower]);
+
   const masterCategories = useMemo(() => {
     const list = data.categories || [];
     return list.map((c) => ({
@@ -1125,7 +1193,12 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
             window.scrollTo(0, 0);
           }}
         >
-          <RizAdminThumb value={cov} fallback={<div className="ph">{f.name[0] || 'R'}</div>} />
+          <RizAdminThumb
+            value={cov}
+            fallback={<div className="ph">{f.name[0] || 'R'}</div>}
+            eager={idx < 6}
+            fetchPriority={idx < 6 ? 'high' : undefined}
+          />
         </a>
         <div className="nm">
           <b>{f.name}</b>
@@ -1236,7 +1309,10 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
         >
           <RizAdminThumb
             value={it.thumb || (it.type === 'image' ? it.media : '')}
+            fallbackValue={it.type === 'image' ? it.media : ''}
             fallback={<div className="ph">▶</div>}
+            eager={idx < 6}
+            fetchPriority={idx < 6 ? 'high' : undefined}
           />
           {it.type === 'video' && <span className="vtag">Video</span>}
         </a>
@@ -1305,7 +1381,7 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
     );
   };
 
-  const renderItemListRow = (it: RizItem) => {
+  const renderItemListRow = (it: RizItem, idx = 0) => {
     const isSel = selectedIds.has(it.id);
     return (
       <div
@@ -1341,7 +1417,10 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
         >
           <RizAdminThumb
             value={it.thumb || (it.type === 'image' ? it.media : '')}
+            fallbackValue={it.type === 'image' ? it.media : ''}
             fallback={<div className="ph">▶</div>}
+            eager={idx < 6}
+            fetchPriority={idx < 6 ? 'high' : undefined}
           />
         </a>
         <a
@@ -1769,13 +1848,28 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
                 )}
                 {matchedItems.length > 0 && (
                   <>
-                    <h4>File</h4>
+                    <h4>File · {matchedItems.length}</h4>
                     {viewMode === 'grid' ? (
-                      <div className="gr">{matchedItems.map(renderItemCard)}</div>
+                      <div className="gr">{visibleItems.map(renderItemCard)}</div>
                     ) : (
                       <div className="lt">
                         {renderListHeader()}
-                        {matchedItems.map(renderItemListRow)}
+                        {visibleItems.map((it, idx) => renderItemListRow(it, idx))}
+                      </div>
+                    )}
+                    {remainingItemsCount > 0 && (
+                      <div ref={adminLoadMoreSentinelRef} className="riz-adm-more">
+                        <button
+                          type="button"
+                          className="bt o"
+                          onClick={() =>
+                            setVisibleCount((prev) =>
+                              Math.min(matchedItems.length, prev + RIZ_ADMIN_BATCH_SIZE)
+                            )
+                          }
+                        >
+                          Tampilkan Foto Lainnya ({remainingItemsCount})
+                        </button>
                       </div>
                     )}
                   </>
@@ -1795,7 +1889,22 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
                 {matchedItems.length > 0 && (
                   <>
                     <h4>File · {matchedItems.length}</h4>
-                    <div className="gr">{matchedItems.map(renderItemCard)}</div>
+                    <div className="gr">{visibleItems.map(renderItemCard)}</div>
+                    {remainingItemsCount > 0 && (
+                      <div ref={adminLoadMoreSentinelRef} className="riz-adm-more">
+                        <button
+                          type="button"
+                          className="bt o"
+                          onClick={() =>
+                            setVisibleCount((prev) =>
+                              Math.min(matchedItems.length, prev + RIZ_ADMIN_BATCH_SIZE)
+                            )
+                          }
+                        >
+                          Tampilkan Foto Lainnya ({remainingItemsCount})
+                        </button>
+                      </div>
+                    )}
                   </>
                 )}
                 {!currentFolder && !matchedFolders.length && (
@@ -1805,11 +1914,28 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
             ) : (
               <>
                 {matchedFolders.length > 0 || matchedItems.length > 0 ? (
-                  <div className="lt">
-                    {renderListHeader()}
-                    {matchedFolders.map(renderFolderListRow)}
-                    {matchedItems.map(renderItemListRow)}
-                  </div>
+                  <>
+                    <div className="lt">
+                      {renderListHeader()}
+                      {matchedFolders.map(renderFolderListRow)}
+                      {visibleItems.map((it, idx) => renderItemListRow(it, idx))}
+                    </div>
+                    {remainingItemsCount > 0 && (
+                      <div ref={adminLoadMoreSentinelRef} className="riz-adm-more">
+                        <button
+                          type="button"
+                          className="bt o"
+                          onClick={() =>
+                            setVisibleCount((prev) =>
+                              Math.min(matchedItems.length, prev + RIZ_ADMIN_BATCH_SIZE)
+                            )
+                          }
+                        >
+                          Tampilkan Foto Lainnya ({remainingItemsCount})
+                        </button>
+                      </div>
+                    )}
+                  </>
                 ) : (
                   !currentFolder && <p className="em">Belum ada folder di database. Buat folder pertamamu.</p>
                 )}

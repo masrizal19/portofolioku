@@ -1415,6 +1415,27 @@ svg { display: block; }
 }
 .riz-pub .pb svg { width: 18px; height: 18px; margin-left: 3px; }
 .riz-pub .mi figcaption { margin-top: .7em; font-size: 11px; text-transform: uppercase; color: var(--mut); }
+.riz-pub .riz-load-more-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 5vh 0 2vh;
+}
+.riz-pub .riz-load-more-wrap .bt {
+  display: inline-block;
+  border: 1px solid var(--ink);
+  padding: 1.05em 2.2em;
+  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: .05em;
+  color: var(--ink);
+  background: transparent;
+  transition: background .4s, color .4s;
+}
+.riz-pub .riz-load-more-wrap .bt:hover {
+  background: var(--ink);
+  color: var(--cr);
+}
 
 .riz-pub .lb { position: fixed; inset: 0; z-index: 70; background: rgba(11,11,11,.96); display: grid; place-items: center; animation: rizFade .5s both; }
 .riz-pub .lb[hidden] { display: none; }
@@ -1790,6 +1811,12 @@ svg { display: block; }
 .riz-adm .lr .th .ph { font-size: 22px; }
 .riz-adm .lnm { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .riz-adm .lr > span { color: var(--mut); font-size: 11px; text-transform: uppercase; }
+.riz-adm .riz-adm-more {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 32px 0 8px;
+}
 
 /* Interactive Cover Upload, Crop, Zoom & Pan Editor inside Folder Modal */
 .riz-adm .riz-cover-section {
