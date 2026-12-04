@@ -28,7 +28,7 @@ export const COLOR_PRESETS: Array<{ label: string; colors: SiteData['colors'] }>
 ];
 
 export const DEFAULT_SITE_DATA: SiteData = {
-  name: 'Alya Pratama',
+  name: 'RIZAL FADHILAH',
   colors: {
     bg: '#1b1c23',
     bg2: '#23242c',
@@ -47,7 +47,7 @@ export const DEFAULT_SITE_DATA: SiteData = {
     contact: createDefaultBg(),
   },
   hero: {
-    hello: 'Halo, saya *Alya Pratama* alias *AYA*',
+    hello: 'Halo, saya *RIZAL FADHILAH*',
     role1: 'Creative',
     cond: 'Visual',
     role2: 'Designer',
@@ -187,7 +187,7 @@ export const DEFAULT_SITE_DATA: SiteData = {
     { id: 3, n: 'Behance', name: 'Behance', h: '/namakamu', handle: '/namakamu', u: '', url: '' },
     { id: 4, n: 'Dribbble', name: 'Dribbble', h: '/namakamu', handle: '/namakamu', u: '', url: '' },
   ],
-  credit: 'Dirancang & dikembangkan dengan ♥ oleh Alya Pratama\n© 2026 Hak cipta dilindungi.',
+  credit: 'Dirancang & dikembangkan dengan ♥ oleh RIZAL FADHILAH\n© 2026 Hak cipta dilindungi.',
 };
 
 function normalizeBg(raw: any): BgConfig {

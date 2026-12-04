@@ -283,10 +283,8 @@ export default function PublicPortfolio({ data, onNavigate }: PublicPortfolioPro
       if (themeMeta) themeMeta.content = c.bg;
     }
 
-    const titleParts = [data.name, '—', data.hero.role1, data.hero.cond, data.hero.role2].filter(Boolean);
-    if (titleParts.length > 0) {
-      document.title = titleParts.join(' ');
-    }
+    const brandName = (data.name || 'RIZAL FADHILAH').trim();
+    document.title = `${brandName} — My Portofolio`;
 
     const prevBodyBg = document.body.style.background;
     if (data.bg && data.bg.type !== 'none') {

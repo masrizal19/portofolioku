@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MAX_UPLOAD_SIZE, api, resolveMediaUrl } from '../services/api';
 import {
+  DEFAULT_COVER_TRANSFORM,
   EMPTY_RIZ_DATA,
   RIZ_COVER_RATIO_OPTIONS,
   RizCategory,
   RizCoverRatio,
+  RizCoverTransform,
   RizData,
   RizFolder,
   RizItem,
@@ -14,6 +16,7 @@ import {
   fetchRizAdminData,
   formatFolderCount,
   getFolderCover,
+  getFolderFirstItemCover,
   getRizFolderZipDownloadUrl,
   getRizItemDownloadUrl,
   getRizKids,
@@ -21,6 +24,7 @@ import {
   normalizeCoverRatio,
   normalizeRizCategories,
   normalizeRizData,
+  renderCroppedCoverBlob,
   slugifyRiz,
   triggerDownload,
   uid,
@@ -132,6 +136,11 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
   const [folderDate, setFolderDate] = useState('');
   const [folderVis, setFolderVis] = useState<RizFolder['vis']>('public');
   const [folderRatio, setFolderRatio] = useState<RizCoverRatio>('1/1.02');
+  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [coverPreviewBlobUrl, setCoverPreviewBlobUrl] = useState('');
+  const [coverResetRequested, setCoverResetRequested] = useState(false);
+  const [coverTransform, setCoverTransform] = useState<RizCoverTransform>({ ...DEFAULT_COVER_TRANSFORM });
+  const [isDraggingCrop, setIsDraggingCrop] = useState(false);
 
   const [fileNameInput, setFileNameInput] = useState('');
   const [fileCapInput, setFileCapInput] = useState('');
@@ -149,6 +158,17 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const heroInputRef = useRef<HTMLInputElement>(null);
+  const coverFileInputRef = useRef<HTMLInputElement>(null);
+  const cropStageRef = useRef<HTMLDivElement>(null);
+  const cropDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    basePanX: number;
+    basePanY: number;
+  } | null>(null);
+  const coverPreviewBlobUrlRef = useRef('');
+  coverPreviewBlobUrlRef.current = coverPreviewBlobUrl;
   const dataRef = useRef(data);
   dataRef.current = data;
   const uploadHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -214,8 +234,35 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
       document.title = prevTitle;
       if (uploadHideTimerRef.current) clearTimeout(uploadHideTimerRef.current);
       if (settingsTimerRef.current) clearTimeout(settingsTimerRef.current);
+      if (coverPreviewBlobUrlRef.current) URL.revokeObjectURL(coverPreviewBlobUrlRef.current);
     };
   }, [syncFromServer]);
+
+  // Non-passive mouse wheel zoom on interactive crop preview stage
+  useEffect(() => {
+    const stageEl = cropStageRef.current;
+    if (modal?.kind !== 'folder' || !stageEl) return;
+    const onWheel = (e: WheelEvent) => {
+      if (stageEl.dataset.hasImage !== '1') return;
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.1 : -0.1;
+      setCoverTransform((prev) => ({
+        ...prev,
+        zoom: Number(Math.min(3, Math.max(1, prev.zoom + delta)).toFixed(2)),
+      }));
+    };
+    stageEl.addEventListener('wheel', onWheel, { passive: false });
+    return () => stageEl.removeEventListener('wheel', onWheel);
+  }, [modal?.kind]);
+
+  // Revoke local object URL when folder modal closes
+  useEffect(() => {
+    if (modal?.kind !== 'folder' && coverPreviewBlobUrlRef.current) {
+      URL.revokeObjectURL(coverPreviewBlobUrlRef.current);
+      setCoverPreviewBlobUrl('');
+      setCoverFile(null);
+    }
+  }, [modal?.kind]);
 
   const setLocalData = (updater: RizData | ((prev: RizData) => RizData)) => {
     const next = typeof updater === 'function' ? updater(dataRef.current) : updater;
@@ -258,12 +305,40 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
   const getPublicShareLink = (f: RizFolder) => {
     const base =
       typeof window !== 'undefined' ? `${window.location.origin}/rizgraphy` : '/rizgraphy';
-    return `${base}#/p/${f.slug}`;
+    return `${base}/${f.slug}`;
   };
 
   // ---------- Modal Openers ----------
+  const clearCoverUploadPreview = () => {
+    if (coverPreviewBlobUrlRef.current) {
+      URL.revokeObjectURL(coverPreviewBlobUrlRef.current);
+    }
+    setCoverPreviewBlobUrl('');
+    setCoverFile(null);
+  };
+
+  const handleSelectCoverFile = (file: File) => {
+    if (!file.type.startsWith('image/')) {
+      showToast('Pilih file gambar untuk foto sampul');
+      return;
+    }
+    if (coverPreviewBlobUrlRef.current) {
+      URL.revokeObjectURL(coverPreviewBlobUrlRef.current);
+    }
+    const objUrl = URL.createObjectURL(file);
+    setCoverFile(file);
+    setCoverPreviewBlobUrl(objUrl);
+    setCoverResetRequested(false);
+    setCoverTransform({ ...DEFAULT_COVER_TRANSFORM });
+  };
+
   const openFolderModal = (id?: string, parent = curFolderId) => {
     const existing = id ? folderById(id) : undefined;
+    clearCoverUploadPreview();
+    setCoverResetRequested(false);
+    setCoverTransform({ ...DEFAULT_COVER_TRANSFORM });
+    setIsDraggingCrop(false);
+    cropDragRef.current = null;
     setFolderName(existing?.name || '');
     setFolderDesc(existing?.desc || '');
     setFolderCat(existing?.cat || '');
@@ -2007,7 +2082,16 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
           <div className="mb">
             {modal.kind === 'folder' && (() => {
               const editingFolder = modal.id ? folderById(modal.id) : undefined;
-              const previewCover = editingFolder ? getFolderCover(data.folders, editingFolder) : '';
+              const activeCoverPreview = coverPreviewBlobUrl
+                ? coverPreviewBlobUrl
+                : coverResetRequested
+                  ? editingFolder
+                    ? getFolderFirstItemCover(data.folders, editingFolder)
+                    : ''
+                  : editingFolder
+                    ? getFolderCover(data.folders, editingFolder)
+                    : '';
+              const hasCoverImage = Boolean(activeCoverPreview);
               return (
                 <>
                   <h2>{modal.id ? 'Edit folder' : 'Folder baru'}</h2>
@@ -2110,7 +2194,32 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
                       />
                     </label>
                   </div>
-                  <div className="riz-ratio-row">
+                  <div className="riz-cover-section">
+                    <div className="riz-cover-head">
+                      <span>Foto Sampul &amp; Crop Thumbnail</span>
+                      <div className="riz-cover-btns">
+                        <button
+                          type="button"
+                          className="bt o"
+                          onClick={() => coverFileInputRef.current?.click()}
+                        >
+                          Unggah Foto Sampul
+                        </button>
+                        <button
+                          type="button"
+                          className="bt o"
+                          disabled={coverResetRequested || (!coverFile && !editingFolder?.cover && !editingFolder?.cover_url)}
+                          onClick={() => {
+                            clearCoverUploadPreview();
+                            setCoverResetRequested(true);
+                            setCoverTransform({ ...DEFAULT_COVER_TRANSFORM });
+                          }}
+                        >
+                          Reset Sampul
+                        </button>
+                      </div>
+                    </div>
+
                     <label className="f" style={{ marginBottom: 0 }}>
                       <span>Rasio Crop Thumbnail Sampul</span>
                       <select
@@ -2124,23 +2233,154 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
                         ))}
                       </select>
                     </label>
-                    <div className="riz-ratio-prev-wrap">
-                      <span>Pratinjau Crop</span>
-                      <div
-                        className="riz-ratio-box"
-                        style={{ '--ratio': folderRatio } as React.CSSProperties}
-                      >
-                        {previewCover ? (
-                          <RizAdminThumb
-                            value={previewCover}
-                            fallback={<div className="ph">{folderName[0] || 'R'}</div>}
-                          />
-                        ) : (
-                          <div className="ph" style={{ fontSize: 34 }}>
-                            {folderName[0] || 'R'}
+
+                    <div className="riz-crop-grid">
+                      <div className="riz-crop-stage-wrap">
+                        <div
+                          ref={cropStageRef}
+                          data-has-image={hasCoverImage ? '1' : '0'}
+                          className={`riz-crop-stage${!hasCoverImage ? ' empty' : ''}${
+                            isDraggingCrop ? ' dragging' : ''
+                          }`}
+                          style={{ '--ratio': folderRatio } as React.CSSProperties}
+                          onPointerDown={(e) => {
+                            if (!hasCoverImage) return;
+                            e.preventDefault();
+                            e.currentTarget.setPointerCapture(e.pointerId);
+                            cropDragRef.current = {
+                              pointerId: e.pointerId,
+                              startX: e.clientX,
+                              startY: e.clientY,
+                              basePanX: coverTransform.x,
+                              basePanY: coverTransform.y,
+                            };
+                            setIsDraggingCrop(true);
+                          }}
+                          onPointerMove={(e) => {
+                            const drag = cropDragRef.current;
+                            const stageEl = cropStageRef.current;
+                            if (!drag || drag.pointerId !== e.pointerId || !stageEl) return;
+                            const rect = stageEl.getBoundingClientRect();
+                            const dxPct = ((e.clientX - drag.startX) / Math.max(1, rect.width)) * 100;
+                            const dyPct = ((e.clientY - drag.startY) / Math.max(1, rect.height)) * 100;
+                            setCoverTransform((prev) => ({
+                              ...prev,
+                              x: Math.round(Math.min(50, Math.max(-50, drag.basePanX + dxPct))),
+                              y: Math.round(Math.min(50, Math.max(-50, drag.basePanY + dyPct))),
+                            }));
+                          }}
+                          onPointerUp={() => {
+                            cropDragRef.current = null;
+                            setIsDraggingCrop(false);
+                          }}
+                          onPointerCancel={() => {
+                            cropDragRef.current = null;
+                            setIsDraggingCrop(false);
+                          }}
+                        >
+                          {hasCoverImage ? (
+                            <div
+                              className="riz-crop-layer"
+                              style={{
+                                transform: `translate(${coverTransform.x}%, ${coverTransform.y}%) scale(${coverTransform.zoom})`,
+                              }}
+                            >
+                              <img src={activeCoverPreview} alt={folderName || 'Sampul folder'} draggable={false} />
+                            </div>
+                          ) : (
+                            <div className="ph" style={{ fontSize: 40 }}>
+                              {folderName[0] || 'R'}
+                            </div>
+                          )}
+                          {hasCoverImage && <div className="riz-crop-guides" aria-hidden="true" />}
+                          {hasCoverImage && <span className="riz-crop-hint">Drag / Scroll</span>}
+                          <span className="riz-ratio-badge">{folderRatio}</span>
+                        </div>
+                      </div>
+
+                      <div className="riz-crop-controls">
+                        <label className="riz-slider-field">
+                          <div className="riz-slider-top">
+                            <span>Zoom</span>
+                            <b>{`${coverTransform.zoom.toFixed(2)}×`}</b>
                           </div>
-                        )}
-                        <span className="riz-ratio-badge">{folderRatio}</span>
+                          <input
+                            type="range"
+                            min={1}
+                            max={3}
+                            step={0.01}
+                            disabled={!hasCoverImage}
+                            value={coverTransform.zoom}
+                            onChange={(e) => {
+                              const z = Number(e.target.value);
+                              setCoverTransform((prev) => ({ ...prev, zoom: z }));
+                            }}
+                          />
+                        </label>
+
+                        <label className="riz-slider-field">
+                          <div className="riz-slider-top">
+                            <span>Geser Horizontal</span>
+                            <b>{`${coverTransform.x > 0 ? '+' : ''}${Math.round(coverTransform.x)}%`}</b>
+                          </div>
+                          <input
+                            type="range"
+                            min={-50}
+                            max={50}
+                            step={1}
+                            disabled={!hasCoverImage}
+                            value={coverTransform.x}
+                            onChange={(e) => {
+                              const x = Number(e.target.value);
+                              setCoverTransform((prev) => ({ ...prev, x }));
+                            }}
+                          />
+                        </label>
+
+                        <label className="riz-slider-field">
+                          <div className="riz-slider-top">
+                            <span>Geser Vertikal</span>
+                            <b>{`${coverTransform.y > 0 ? '+' : ''}${Math.round(coverTransform.y)}%`}</b>
+                          </div>
+                          <input
+                            type="range"
+                            min={-50}
+                            max={50}
+                            step={1}
+                            disabled={!hasCoverImage}
+                            value={coverTransform.y}
+                            onChange={(e) => {
+                              const y = Number(e.target.value);
+                              setCoverTransform((prev) => ({ ...prev, y }));
+                            }}
+                          />
+                        </label>
+
+                        <div className="riz-crop-foot">
+                          <button
+                            type="button"
+                            className="bt o"
+                            style={{ padding: '.55em 1.05em', fontSize: 10 }}
+                            disabled={
+                              !hasCoverImage ||
+                              (coverTransform.zoom === 1 &&
+                                coverTransform.x === 0 &&
+                                coverTransform.y === 0)
+                            }
+                            onClick={() => setCoverTransform({ ...DEFAULT_COVER_TRANSFORM })}
+                          >
+                            Reset Posisi
+                          </button>
+                          <small>
+                            {coverFile
+                              ? `File: ${coverFile.name}`
+                              : coverResetRequested
+                                ? 'Pakai foto pertama folder'
+                                : hasCoverImage
+                                  ? 'Seret pratinjau untuk atur crop'
+                                  : 'Belum ada foto sampul'}
+                          </small>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -2183,9 +2423,43 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
                         }
                         setIsMutating(true);
                         try {
+                          const hasTransformChanged =
+                            coverTransform.zoom !== 1 ||
+                            coverTransform.x !== 0 ||
+                            coverTransform.y !== 0;
+                          const cropSource: File | string | null = coverFile
+                            ? coverFile
+                            : hasTransformChanged && activeCoverPreview
+                              ? activeCoverPreview
+                              : null;
+
+                          let uploadedCoverMediaId: number | string | null | undefined = undefined;
+                          let uploadedCoverUrl = '';
+
+                          if (cropSource) {
+                            const croppedBlob = await renderCroppedCoverBlob(
+                              cropSource,
+                              folderRatio,
+                              coverTransform,
+                              1000
+                            );
+                            const safeBase = slugifyRiz(trimmed) || 'folder-cover';
+                            const croppedFile = new File([croppedBlob], `${safeBase}-cover.webp`, {
+                              type: croppedBlob.type || 'image/webp',
+                            });
+                            const mediaRes = await api.uploadMedia(croppedFile);
+                            if (!mediaRes?.url || mediaRes.id === null || mediaRes.id === undefined) {
+                              throw new Error('Gagal mengunggah hasil crop foto sampul ke server.');
+                            }
+                            const numId = Number(mediaRes.id);
+                            uploadedCoverMediaId =
+                              Number.isFinite(numId) && numId > 0 ? numId : mediaRes.id;
+                            uploadedCoverUrl = resolveMediaUrl(mediaRes.url);
+                          }
+
                           if (modal.id) {
                             const targetId = modal.id;
-                            await api.updateRizgraphy({
+                            const updatePayload: Record<string, any> = {
                               target: 'folder',
                               id: targetId,
                               name: trimmed,
@@ -2194,23 +2468,41 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
                               date: folderDate,
                               vis: folderVis,
                               cover_ratio: folderRatio,
-                            });
+                              cover_transform: coverTransform,
+                            };
+                            if (uploadedCoverMediaId !== undefined) {
+                              updatePayload.cover_media_id = uploadedCoverMediaId;
+                              updatePayload.cover_url = uploadedCoverUrl;
+                              updatePayload.cover = uploadedCoverUrl;
+                            } else if (coverResetRequested) {
+                              updatePayload.cover_media_id = null;
+                              updatePayload.cover = '';
+                              updatePayload.cover_url = '';
+                            }
+
+                            await api.updateRizgraphy(updatePayload as any);
                             setLocalData((prev) => ({
                               ...prev,
-                              folders: prev.folders.map((f) =>
-                                f.id === targetId
-                                  ? {
-                                      ...f,
-                                      name: trimmed,
-                                      desc: folderDesc,
-                                      cat: folderCat.trim(),
-                                      date: folderDate,
-                                      vis: folderVis,
-                                      cover_ratio: folderRatio,
-                                    }
-                                  : f
-                              ),
+                              folders: prev.folders.map((f) => {
+                                if (f.id !== targetId) return f;
+                                return {
+                                  ...f,
+                                  name: trimmed,
+                                  desc: folderDesc,
+                                  cat: folderCat.trim(),
+                                  date: folderDate,
+                                  vis: folderVis,
+                                  cover_ratio: folderRatio,
+                                  cover_transform: coverTransform,
+                                  ...(uploadedCoverMediaId !== undefined
+                                    ? { cover: uploadedCoverUrl, cover_url: uploadedCoverUrl }
+                                    : coverResetRequested
+                                      ? { cover: '', cover_url: '' }
+                                      : {}),
+                                };
+                              }),
                             }));
+                            clearCoverUploadPreview();
                             await syncFromServer(false);
                             showToast('Folder diperbarui di database ✓');
                           } else {
@@ -2225,8 +2517,11 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
                               cat: folderCat.trim(),
                               vis: folderVis,
                               date: folderDate,
-                              cover: '',
+                              cover: uploadedCoverUrl || '',
+                              cover_url: uploadedCoverUrl || '',
+                              cover_media_id: uploadedCoverMediaId ?? null,
                               cover_ratio: folderRatio,
+                              cover_transform: coverTransform,
                             });
                             const created = res?.data;
                             const newFolder: RizFolder = {
@@ -2238,15 +2533,17 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
                               cat: String(created?.cat ?? folderCat.trim()),
                               vis: created?.vis === 'private' || created?.vis === 'link' ? created.vis : folderVis,
                               date: String(created?.date ?? folderDate),
-                              cover: String(created?.cover ?? ''),
-                              cover_url: resolveMediaUrl(created?.cover_url ?? ''),
+                              cover: String(created?.cover ?? uploadedCoverUrl ?? ''),
+                              cover_url: resolveMediaUrl(created?.cover_url ?? uploadedCoverUrl ?? ''),
                               cover_ratio: normalizeCoverRatio(created?.cover_ratio ?? folderRatio),
+                              cover_transform: coverTransform,
                               items: [],
                             };
                             setLocalData((prev) => ({
                               ...prev,
                               folders: [...prev.folders, newFolder],
                             }));
+                            clearCoverUploadPreview();
                             await syncFromServer(false);
                             showToast('Folder disimpan ke database ✓');
                           }
@@ -2980,6 +3277,17 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
         onChange={(e) => {
           const f = e.target.files?.[0];
           if (f) handleHeroUpload(f);
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={coverFileInputRef}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) handleSelectCoverFile(f);
           e.target.value = '';
         }}
       />

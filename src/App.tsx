@@ -10,7 +10,12 @@ import RizgraphyAdmin from './components/RizgraphyAdmin';
 
 type AppRoute = 'public' | 'rizgraphy' | 'admin-rizgraphy' | 'admin';
 
-function resolveRoute(): AppRoute {
+interface RouteState {
+  route: AppRoute;
+  rizSlug: string;
+}
+
+function resolveRouteState(): RouteState {
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
   if (
     path === '/rizgraphy/admin' ||
@@ -18,31 +23,50 @@ function resolveRoute(): AppRoute {
     path === '/admin/rizgraphy' ||
     path.startsWith('/admin/rizgraphy/')
   ) {
-    return 'admin-rizgraphy';
+    return { route: 'admin-rizgraphy', rizSlug: '' };
   }
-  if (path === '/rizgraphy' || path.startsWith('/rizgraphy/')) {
-    return 'rizgraphy';
+  if (path === '/rizgraphy') {
+    return { route: 'rizgraphy', rizSlug: '' };
+  }
+  if (path.startsWith('/rizgraphy/')) {
+    const rawSlug = path.slice('/rizgraphy/'.length).split('/')[0] || '';
+    try {
+      return { route: 'rizgraphy', rizSlug: decodeURIComponent(rawSlug) };
+    } catch {
+      return { route: 'rizgraphy', rizSlug: rawSlug };
+    }
   }
   if (path === '/admin' || path.startsWith('/admin/')) {
-    return 'admin';
+    return { route: 'admin', rizSlug: '' };
   }
-  return 'public';
+  return { route: 'public', rizSlug: '' };
 }
 
 export default function App() {
-  const [route, setRoute] = useState<AppRoute>(resolveRoute);
+  const [routeState, setRouteState] = useState<RouteState>(resolveRouteState);
+  const { route, rizSlug } = routeState;
   const [siteData, setSiteData] = useState<SiteData>(DEFAULT_SITE_DATA);
   const [isSiteLoading, setIsSiteLoading] = useState<boolean>(true);
   const [isAuthChecking, setIsAuthChecking] = useState<boolean>(true);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
 
-  const navigate = useCallback((targetPath: '/' | '/admin' | '/rizgraphy' | '/rizgraphy/admin' | '/admin/rizgraphy') => {
-    if (window.location.pathname !== targetPath) {
-      window.history.pushState({}, '', targetPath);
-    }
-    setRoute(resolveRoute());
-    window.scrollTo({ top: 0 });
-  }, []);
+  const navigate = useCallback(
+    (targetPath: string, options?: { replace?: boolean; preserveScroll?: boolean }) => {
+      const currentFull = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      if (currentFull !== targetPath) {
+        if (options?.replace) {
+          window.history.replaceState({}, '', targetPath);
+        } else {
+          window.history.pushState({}, '', targetPath);
+        }
+      }
+      setRouteState(resolveRouteState());
+      if (!options?.preserveScroll) {
+        window.scrollTo({ top: 0 });
+      }
+    },
+    []
+  );
 
   const loadSite = useCallback(async () => {
     try {
@@ -106,11 +130,26 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const redirectLegacyHash = () => {
+      const match = /^#\/p\/([\w-]+)(?:\?(.+))?/.exec(window.location.hash);
+      if (match) {
+        const nextUrl = `/rizgraphy/${encodeURIComponent(match[1])}${match[2] ? `?${match[2]}` : ''}`;
+        window.history.replaceState({}, '', nextUrl);
+        setRouteState(resolveRouteState());
+      }
+    };
+
+    redirectLegacyHash();
+
     const onPopState = () => {
-      setRoute(resolveRoute());
+      setRouteState(resolveRouteState());
     };
     window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    window.addEventListener('hashchange', redirectLegacyHash);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('hashchange', redirectLegacyHash);
+    };
   }, []);
 
   useEffect(() => {
@@ -130,7 +169,7 @@ export default function App() {
   }, [route, verifySession]);
 
   if (route === 'rizgraphy') {
-    return <RizgraphyPublic onNavigate={navigate} />;
+    return <RizgraphyPublic folderSlug={rizSlug} onNavigate={navigate} />;
   }
 
   if ((route === 'admin' || route === 'admin-rizgraphy') && isAuthChecking) {

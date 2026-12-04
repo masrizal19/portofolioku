@@ -393,7 +393,9 @@ export const api = {
     date?: string;
     cover?: string;
     cover_url?: string;
+    cover_media_id?: number | string | null;
     cover_ratio?: string;
+    cover_transform?: { zoom: number; x: number; y: number } | null;
   }) {
     return this.post<{ success?: boolean; data?: any; message?: string }>('/api/rizgraphy/create', payload, {
       timeout: 15000,

@@ -1764,42 +1764,108 @@ svg { display: block; }
 .riz-adm .lnm { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .riz-adm .lr > span { color: var(--mut); font-size: 11px; text-transform: uppercase; }
 
-/* Live Crop Ratio Preview inside Folder Modal */
-.riz-adm .riz-ratio-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 128px;
-  gap: 18px;
-  align-items: start;
+/* Interactive Cover Upload, Crop, Zoom & Pan Editor inside Folder Modal */
+.riz-adm .riz-cover-section {
+  border: 1px solid var(--ln);
+  padding: 16px 18px;
   margin-bottom: 20px;
-}
-.riz-adm .riz-ratio-prev-wrap {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 14px;
+  background: rgba(255, 255, 255, 0.14);
 }
-.riz-adm .riz-ratio-prev-wrap > span {
+.riz-adm .riz-cover-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.riz-adm .riz-cover-head > span {
   font-size: 10.5px;
   text-transform: uppercase;
   letter-spacing: .06em;
   color: var(--mut);
 }
-.riz-adm .riz-ratio-box {
+.riz-adm .riz-cover-btns {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.riz-adm .riz-cover-btns .bt {
+  padding: .62em 1.15em;
+  font-size: 10px;
+}
+.riz-adm .riz-crop-grid {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.riz-adm .riz-crop-stage-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.riz-adm .riz-crop-stage {
   width: 100%;
   aspect-ratio: var(--ratio, 1 / 1.02);
-  max-height: 150px;
+  max-height: 240px;
   background: #d4c7c2;
   border: 1px solid var(--tp);
   overflow: hidden;
   position: relative;
   display: grid;
   place-items: center;
-  transition: aspect-ratio .35s var(--e2);
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  transition: aspect-ratio .3s var(--e2);
 }
-.riz-adm .riz-ratio-box img {
+.riz-adm .riz-crop-stage.empty {
+  cursor: default;
+}
+.riz-adm .riz-crop-stage.dragging {
+  cursor: grabbing;
+}
+.riz-adm .riz-crop-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform-origin: center center;
+  pointer-events: none;
+  will-change: transform;
+}
+.riz-adm .riz-crop-layer img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   object-position: center;
+  pointer-events: none;
+  user-select: none;
+}
+.riz-adm .riz-crop-guides {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgba(230, 220, 216, 0.3) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(230, 220, 216, 0.3) 1px, transparent 1px);
+  background-size: 33.3333% 33.3333%;
+  background-position: -1px -1px;
+}
+.riz-adm .riz-crop-hint {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  background: rgba(42, 40, 38, .78);
+  color: #e6dcd8;
+  font-size: 9px;
+  padding: 2px 6px;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  pointer-events: none;
 }
 .riz-adm .riz-ratio-badge {
   position: absolute;
@@ -1811,6 +1877,77 @@ svg { display: block; }
   padding: 2px 6px;
   text-transform: uppercase;
   letter-spacing: .04em;
+  pointer-events: none;
+}
+.riz-adm .riz-crop-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.riz-adm .riz-slider-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.riz-adm .riz-slider-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: var(--mut);
+}
+.riz-adm .riz-slider-top b {
+  font-weight: 500;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.riz-adm .riz-slider-field input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 2px;
+  background: var(--tp);
+  outline: none;
+  cursor: pointer;
+  margin: 4px 0;
+}
+.riz-adm .riz-slider-field input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  background: var(--ink);
+  border: 0;
+  cursor: pointer;
+}
+.riz-adm .riz-slider-field input[type="range"]::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  background: var(--ink);
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+}
+.riz-adm .riz-slider-field input[type="range"]:disabled {
+  opacity: .38;
+  cursor: not-allowed;
+}
+.riz-adm .riz-crop-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.riz-adm .riz-crop-foot small {
+  font-size: 10px;
+  color: var(--mut);
+  text-transform: uppercase;
+  letter-spacing: .03em;
 }
 
 /* Upload Progress Bar Panel (Bottom & Dropzone) */
@@ -2059,7 +2196,7 @@ svg { display: block; }
   .riz-adm .sbf { margin: 0; flex-direction: row; gap: 1.2em; width: 100%; }
   .riz-adm main { margin: 0; padding: 24px 5vw 12vh; }
   .riz-adm .cols { grid-template-columns: 1fr; }
-  .riz-adm .riz-ratio-row { grid-template-columns: 1fr; }
+  .riz-adm .riz-crop-grid { grid-template-columns: 1fr; }
   .riz-adm .gr { grid-template-columns: repeat(2, 1fr); gap: 26px 14px; }
 }
 

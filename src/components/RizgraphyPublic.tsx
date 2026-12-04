@@ -16,7 +16,34 @@ import {
 } from '../data/rizgraphy';
 
 interface RizgraphyPublicProps {
-  onNavigate: (targetPath: '/' | '/admin' | '/rizgraphy' | '/rizgraphy/admin' | '/admin/rizgraphy') => void;
+  folderSlug?: string;
+  onNavigate: (
+    targetPath: string,
+    options?: { replace?: boolean; preserveScroll?: boolean }
+  ) => void;
+}
+
+function upsertMetaTag(attr: 'name' | 'property', key: string, content: string): void {
+  if (typeof document === 'undefined') return;
+  let meta = document.querySelector<HTMLMetaElement>(`meta[${attr}="${key}"]`);
+  if (!meta) {
+    if (!content) return;
+    meta = document.createElement('meta');
+    meta.setAttribute(attr, key);
+    document.head.appendChild(meta);
+  }
+  if (content) {
+    meta.content = content;
+  } else if (attr === 'property' && key === 'og:image') {
+    meta.removeAttribute('content');
+  } else if (attr === 'name' && key === 'twitter:image') {
+    meta.removeAttribute('content');
+  }
+}
+
+function readMetaContent(attr: 'name' | 'property', key: string): string {
+  if (typeof document === 'undefined') return '';
+  return document.querySelector<HTMLMetaElement>(`meta[${attr}="${key}"]`)?.content || '';
 }
 
 function RizMediaImg({ value, alt = '' }: { value?: string; alt?: string }) {
@@ -31,7 +58,7 @@ function RizLightboxVideo({ value }: { value: string }) {
   return <video src={src} controls playsInline autoPlay />;
 }
 
-export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
+export default function RizgraphyPublic({ folderSlug = '', onNavigate }: RizgraphyPublicProps) {
   const [rawData, setRawData] = useState<RizData>(EMPTY_RIZ_DATA);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -71,6 +98,7 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
   const detailFolderRef = useRef<RizFolder | null>(null);
   detailFolderRef.current = detailFolder;
   const lastTrackedSlugRef = useRef<string | null>(null);
+  const lastConsumedItemKeyRef = useRef<string | null>(null);
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressTriggeredRef = useRef(false);
 
@@ -97,7 +125,16 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
   // Load RIZGRAPHY data directly from production API (no demo/localStorage) + auto-refresh on focus/visibility
   useEffect(() => {
     const prevTitle = document.title;
-    document.title = 'RIZGRAPHY — Arsip Foto & Video';
+    const prevDesc = readMetaContent('name', 'description');
+    const prevOgTitle = readMetaContent('property', 'og:title');
+    const prevOgDesc = readMetaContent('property', 'og:description');
+    const prevOgUrl = readMetaContent('property', 'og:url');
+    const prevOgImg = readMetaContent('property', 'og:image');
+    const prevTwTitle = readMetaContent('name', 'twitter:title');
+    const prevTwDesc = readMetaContent('name', 'twitter:description');
+    const prevTwImg = readMetaContent('name', 'twitter:image');
+
+    document.title = 'RIZGRAPHY — Arsip Foto & Video | RIZAL FADHILAH';
 
     loadPublicData(true);
 
@@ -120,6 +157,14 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
       window.removeEventListener('focus', refreshIfStale);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       document.title = prevTitle;
+      if (prevDesc) upsertMetaTag('name', 'description', prevDesc);
+      if (prevOgTitle) upsertMetaTag('property', 'og:title', prevOgTitle);
+      if (prevOgDesc) upsertMetaTag('property', 'og:description', prevOgDesc);
+      if (prevOgUrl) upsertMetaTag('property', 'og:url', prevOgUrl);
+      upsertMetaTag('property', 'og:image', prevOgImg);
+      if (prevTwTitle) upsertMetaTag('name', 'twitter:title', prevTwTitle);
+      if (prevTwDesc) upsertMetaTag('name', 'twitter:description', prevTwDesc);
+      upsertMetaTag('name', 'twitter:image', prevTwImg);
       document.body.style.overflow = '';
     };
   }, [loadPublicData]);
@@ -313,7 +358,7 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
     };
   }, [filteredRoots.length, isLoading]);
 
-  // Hash route #/p/{slug}
+  // Clean path route /rizgraphy/{slug} + legacy #/p/{slug} redirect + dynamic SEO meta
   useEffect(() => {
     const runWipe = (fn: () => void) => {
       const wipe = wipeRef.current;
@@ -332,65 +377,116 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
       }
     };
 
-    const applyHashRoute = () => {
-      const match = /^#\/p\/([\w-]+)(?:\?(.+))?/.exec(window.location.hash);
-      const found = match ? data.folders.find((f) => f.slug === match[1]) || null : null;
-      const hashQuery = match?.[2] ? new URLSearchParams(match[2]) : null;
-      const targetItemId = hashQuery?.get('item') || '';
+    const applyFolderSeoMeta = (folder: RizFolder | null) => {
+      if (folder) {
+        const folderTitle = `${folder.name} — RIZGRAPHY | RIZAL FADHILAH`;
+        const summaryMeta = [folder.cat, formatFolderCount(data.folders, folder)]
+          .filter(Boolean)
+          .join(' · ');
+        const folderDesc =
+          folder.desc?.trim() ||
+          `${folder.name} — ${summaryMeta || 'Arsip Visual RIZGRAPHY oleh RIZAL FADHILAH'}`;
+        const folderCover = getFolderCover(data.folders, folder);
+        const cleanUrl = `${window.location.origin}/rizgraphy/${folder.slug}`;
 
-      if (found) {
-        if (lastTrackedSlugRef.current !== found.slug) {
-          lastTrackedSlugRef.current = found.slug;
-          api.trackRizgraphyShare(found.slug).catch(() => {});
-        }
-
-        const matchedItemIdx = targetItemId
-          ? found.items.findIndex((it) => it.id === targetItemId)
-          : -1;
-
-        if (detailFolderRef.current?.id === found.id) {
-          setDetailFolder(found);
-          if (matchedItemIdx >= 0) {
-            setLightboxIdx(matchedItemIdx);
-          }
-          document.title = `${found.name} — RIZGRAPHY`;
-          firstHashLoad.current = false;
-          return;
-        }
-
-        const openFolder = () => {
-          setDetailFolder(found);
-          setLightboxIdx(matchedItemIdx >= 0 ? matchedItemIdx : null);
-          document.body.style.overflow = 'hidden';
-          document.title = `${found.name} — RIZGRAPHY`;
-          if (viewRef.current) viewRef.current.scrollTop = 0;
-        };
-        if (firstHashLoad.current) {
-          openFolder();
-        } else {
-          runWipe(openFolder);
-        }
-        firstHashLoad.current = false;
+        document.title = folderTitle;
+        upsertMetaTag('name', 'description', folderDesc);
+        upsertMetaTag('property', 'og:title', folderTitle);
+        upsertMetaTag('property', 'og:description', folderDesc);
+        upsertMetaTag('property', 'og:url', cleanUrl);
+        upsertMetaTag('property', 'og:image', folderCover);
+        upsertMetaTag('name', 'twitter:title', folderTitle);
+        upsertMetaTag('name', 'twitter:description', folderDesc);
+        upsertMetaTag('name', 'twitter:image', folderCover);
       } else {
-        lastTrackedSlugRef.current = null;
-        if (detailFolderRef.current) {
-          runWipe(() => {
-            setDetailFolder(null);
-            setLightboxIdx(null);
-            document.body.style.overflow = '';
-            document.title = 'RIZGRAPHY — Arsip Foto & Video';
-          });
-        }
-        if (!isLoading) {
-          firstHashLoad.current = false;
-        }
+        const archiveTitle = 'RIZGRAPHY — Arsip Foto & Video | RIZAL FADHILAH';
+        const archiveDesc =
+          data.site.lead?.trim() || 'RIZAL FADHILAH — My Portofolio & RIZGRAPHY Visual Archive.';
+        const cleanUrl = `${window.location.origin}/rizgraphy`;
+
+        document.title = archiveTitle;
+        upsertMetaTag('name', 'description', archiveDesc);
+        upsertMetaTag('property', 'og:title', archiveTitle);
+        upsertMetaTag('property', 'og:description', archiveDesc);
+        upsertMetaTag('property', 'og:url', cleanUrl);
+        upsertMetaTag('property', 'og:image', heroCover);
+        upsertMetaTag('name', 'twitter:title', archiveTitle);
+        upsertMetaTag('name', 'twitter:description', archiveDesc);
+        upsertMetaTag('name', 'twitter:image', heroCover);
       }
     };
 
-    applyHashRoute();
-    window.addEventListener('hashchange', applyHashRoute);
-    return () => window.removeEventListener('hashchange', applyHashRoute);
-  }, [data.folders, isLoading]);
+    const legacyMatch = /^#\/p\/([\w-]+)(?:\?(.+))?/.exec(window.location.hash);
+    if (legacyMatch) {
+      const nextUrl = `/rizgraphy/${encodeURIComponent(legacyMatch[1])}${
+        legacyMatch[2] ? `?${legacyMatch[2]}` : ''
+      }`;
+      onNavigate(nextUrl, { replace: true, preserveScroll: true });
+      return;
+    }
+
+    const activeSlug = folderSlug.trim();
+    const found = activeSlug ? data.folders.find((f) => f.slug === activeSlug) || null : null;
+    const searchQuery = new URLSearchParams(window.location.search);
+    const targetItemId = searchQuery.get('item') || '';
+    const itemQueryKey = found && targetItemId ? `${found.slug}:${targetItemId}` : '';
+
+    if (found) {
+      if (lastTrackedSlugRef.current !== found.slug) {
+        lastTrackedSlugRef.current = found.slug;
+        api.trackRizgraphyShare(found.slug).catch(() => {});
+      }
+
+      const matchedItemIdx =
+        targetItemId && lastConsumedItemKeyRef.current !== itemQueryKey
+          ? found.items.findIndex((it) => it.id === targetItemId)
+          : -1;
+      if (matchedItemIdx >= 0 && itemQueryKey) {
+        lastConsumedItemKeyRef.current = itemQueryKey;
+      }
+
+      if (detailFolderRef.current?.id === found.id) {
+        setDetailFolder(found);
+        if (matchedItemIdx >= 0) {
+          setLightboxIdx(matchedItemIdx);
+        }
+        applyFolderSeoMeta(found);
+        firstHashLoad.current = false;
+        return;
+      }
+
+      const openFolder = () => {
+        setDetailFolder(found);
+        setLightboxIdx(matchedItemIdx >= 0 ? matchedItemIdx : null);
+        document.body.style.overflow = 'hidden';
+        applyFolderSeoMeta(found);
+        if (viewRef.current) viewRef.current.scrollTop = 0;
+      };
+      if (firstHashLoad.current) {
+        openFolder();
+      } else {
+        runWipe(openFolder);
+      }
+      firstHashLoad.current = false;
+    } else {
+      lastTrackedSlugRef.current = null;
+      lastConsumedItemKeyRef.current = null;
+      if (!activeSlug) {
+        applyFolderSeoMeta(null);
+      }
+      if (detailFolderRef.current) {
+        runWipe(() => {
+          setDetailFolder(null);
+          setLightboxIdx(null);
+          document.body.style.overflow = '';
+          applyFolderSeoMeta(null);
+        });
+      }
+      if (!isLoading) {
+        firstHashLoad.current = false;
+      }
+    }
+  }, [folderSlug, data.folders, data.site.lead, heroCover, isLoading, onNavigate]);
 
   // Masonry reveal inside detail view
   useEffect(() => {
@@ -541,12 +637,12 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
   };
 
   const handleShareFolder = async (folder: RizFolder) => {
-    const shareUrl = `${window.location.origin}/rizgraphy#/p/${folder.slug}`;
-    await shareOrCopyUrl(`${folder.name} — RIZGRAPHY`, shareUrl, 'Link disalin');
+    const shareUrl = `${window.location.origin}/rizgraphy/${folder.slug}`;
+    await shareOrCopyUrl(`${folder.name} — RIZGRAPHY | RIZAL FADHILAH`, shareUrl, 'Link disalin');
   };
 
   const handleShareItem = async (item: RizItem, folder: RizFolder) => {
-    const shareUrl = `${window.location.origin}/rizgraphy#/p/${folder.slug}?item=${encodeURIComponent(
+    const shareUrl = `${window.location.origin}/rizgraphy/${folder.slug}?item=${encodeURIComponent(
       item.id
     )}`;
     await shareOrCopyUrl(
@@ -574,12 +670,17 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
       <a
         key={f.id}
         className="pc"
-        href={`#/p/${f.slug}`}
+        href={`/rizgraphy/${f.slug}`}
         style={{ '--i': idx } as React.CSSProperties}
         onClick={(e) => {
           if (longPressTriggeredRef.current) {
             e.preventDefault();
             longPressTriggeredRef.current = false;
+            return;
+          }
+          if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+            e.preventDefault();
+            onNavigate(`/rizgraphy/${f.slug}`, { preserveScroll: true });
           }
         }}
         onContextMenu={(e) => {
@@ -814,7 +915,9 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
                   const parent = detailFolder.parent
                     ? data.folders.find((f) => f.id === detailFolder.parent)
                     : null;
-                  window.location.hash = parent ? `#/p/${parent.slug}` : '#projects';
+                  onNavigate(parent ? `/rizgraphy/${parent.slug}` : '/rizgraphy', {
+                    preserveScroll: true,
+                  });
                 }}
               >
                 ← Kembali
@@ -1148,7 +1251,7 @@ export default function RizgraphyPublic({ onNavigate }: RizgraphyPublicProps) {
               <button
                 type="button"
                 onClick={() => {
-                  window.location.hash = `#/p/${pubCtx.folder.slug}`;
+                  onNavigate(`/rizgraphy/${pubCtx.folder.slug}`, { preserveScroll: true });
                   setPubCtx(null);
                 }}
               >

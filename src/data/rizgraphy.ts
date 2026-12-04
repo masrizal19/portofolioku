@@ -29,6 +29,34 @@ export function normalizeCoverRatio(raw?: string | null): RizCoverRatio {
   return '1/1.02';
 }
 
+export interface RizCoverTransform {
+  zoom: number;
+  x: number;
+  y: number;
+}
+
+export const DEFAULT_COVER_TRANSFORM: RizCoverTransform = { zoom: 1, x: 0, y: 0 };
+
+export function normalizeCoverTransform(raw: any): RizCoverTransform {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_COVER_TRANSFORM };
+  const zoom = Number(raw.zoom);
+  const x = Number(raw.x);
+  const y = Number(raw.y);
+  return {
+    zoom: Number.isFinite(zoom) ? Math.min(3, Math.max(1, zoom)) : 1,
+    x: Number.isFinite(x) ? Math.min(50, Math.max(-50, x)) : 0,
+    y: Number.isFinite(y) ? Math.min(50, Math.max(-50, y)) : 0,
+  };
+}
+
+export function parseCoverRatioNumber(ratio: RizCoverRatio): number {
+  const [wStr, hStr] = String(ratio || '1/1.02').split('/');
+  const w = Number(wStr);
+  const h = Number(hStr);
+  if (w > 0 && h > 0) return w / h;
+  return 1 / 1.02;
+}
+
 export interface RizFolder {
   id: string;
   parent: string;
@@ -41,6 +69,7 @@ export interface RizFolder {
   cover: string;
   cover_url: string;
   cover_ratio: RizCoverRatio;
+  cover_transform?: RizCoverTransform;
   items: RizItem[];
 }
 
@@ -204,6 +233,7 @@ export function normalizeRizData(raw: any): RizData {
       cover: rawCover,
       cover_url: resolveMediaUrl(explicitCoverUrl),
       cover_ratio: normalizeCoverRatio(f?.cover_ratio || f?.ratio),
+      cover_transform: f?.cover_transform ? normalizeCoverTransform(f.cover_transform) : undefined,
       items,
     };
   });
@@ -372,6 +402,18 @@ export function getRizTree(folders: RizFolder[], folder: RizFolder): RizFolder[]
   return [folder, ...getRizKids(folders, folder.id).flatMap((k) => getRizTree(folders, k))];
 }
 
+export function getFolderFirstItemCover(folders: RizFolder[], folder: RizFolder): string {
+  const first = folder.items[0];
+  if (first) {
+    return resolveMediaUrl(first.thumb || (first.type === 'image' ? first.media : ''));
+  }
+  for (const kid of getRizKids(folders, folder.id)) {
+    const c = getFolderFirstItemCover(folders, kid);
+    if (c) return c;
+  }
+  return '';
+}
+
 export function getFolderCover(folders: RizFolder[], folder: RizFolder): string {
   if (folder.cover_url) return resolveMediaUrl(folder.cover_url);
   if (isUrlLike(folder.cover)) return resolveMediaUrl(folder.cover);
@@ -386,6 +428,132 @@ export function getFolderCover(folders: RizFolder[], folder: RizFolder): string 
     if (c) return c;
   }
   return '';
+}
+
+async function loadImageForCanvas(source: File | string): Promise<{ img: HTMLImageElement; cleanup: () => void }> {
+  if (source instanceof File) {
+    const objUrl = URL.createObjectURL(source);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('Gagal membaca file gambar sampul.'));
+        el.src = objUrl;
+      });
+      return { img, cleanup: () => URL.revokeObjectURL(objUrl) };
+    } catch (err) {
+      URL.revokeObjectURL(objUrl);
+      throw err;
+    }
+  }
+
+  const url = String(source);
+  if (url.startsWith('blob:') || url.startsWith('data:')) {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Gagal memuat gambar pratinjau sampul.'));
+      el.src = url;
+    });
+    return { img, cleanup: () => {} };
+  }
+
+  // Try CORS fetch first so canvas export is never tainted by non-CORS cached <img>
+  try {
+    const res = await fetch(url, { mode: 'cors', cache: 'no-store' });
+    if (res.ok) {
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      try {
+        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = () => reject(new Error('Gagal membaca gambar sampul dari server.'));
+          el.src = objUrl;
+        });
+        return { img, cleanup: () => URL.revokeObjectURL(objUrl) };
+      } catch (err) {
+        URL.revokeObjectURL(objUrl);
+        throw err;
+      }
+    }
+  } catch {
+    // Fallback to crossOrigin anonymous with cache-busting query
+  }
+
+  const sep = url.includes('?') ? '&' : '?';
+  const corsUrl = `${url}${sep}riz_crop=${Date.now()}`;
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.crossOrigin = 'anonymous';
+    el.onload = () => resolve(el);
+    el.onerror = () =>
+      reject(new Error('Gambar sampul server tidak mengizinkan crop lintas domain. Unggah foto langsung dari perangkat untuk crop.'));
+    el.src = corsUrl;
+  });
+  return { img, cleanup: () => {} };
+}
+
+export async function renderCroppedCoverBlob(
+  source: File | string,
+  ratio: RizCoverRatio,
+  transform: RizCoverTransform,
+  maxSize = 1000
+): Promise<Blob> {
+  const { img, cleanup } = await loadImageForCanvas(source);
+  try {
+    const targetRatio = parseCoverRatioNumber(ratio);
+    const canvasW = targetRatio >= 1 ? maxSize : Math.max(1, Math.round(maxSize * targetRatio));
+    const canvasH = targetRatio >= 1 ? Math.max(1, Math.round(maxSize / targetRatio)) : maxSize;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = canvasW;
+    canvas.height = canvasH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas 2D tidak didukung di browser ini.');
+
+    ctx.fillStyle = '#d4c7c2';
+    ctx.fillRect(0, 0, canvasW, canvasH);
+
+    const natW = img.naturalWidth || img.width || 1;
+    const natH = img.naturalHeight || img.height || 1;
+    const imgRatio = natW / natH;
+
+    let drawW = canvasW;
+    let drawH = canvasH;
+    if (imgRatio > targetRatio) {
+      drawH = canvasH;
+      drawW = canvasH * imgRatio;
+    } else {
+      drawW = canvasW;
+      drawH = canvasW / imgRatio;
+    }
+
+    const norm = normalizeCoverTransform(transform);
+    ctx.save();
+    ctx.translate(
+      canvasW / 2 + (norm.x / 100) * canvasW,
+      canvasH / 2 + (norm.y / 100) * canvasH
+    );
+    ctx.scale(norm.zoom, norm.zoom);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+    ctx.restore();
+
+    const webpBlob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob((b) => resolve(b), 'image/webp', 0.9)
+    );
+    if (webpBlob) return webpBlob;
+
+    const fallbackBlob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.9)
+    );
+    if (fallbackBlob) return fallbackBlob;
+    throw new Error('Gagal merender hasil crop gambar sampul.');
+  } finally {
+    cleanup();
+  }
 }
 
 export function getFolderMediaCount(folders: RizFolder[], folder: RizFolder): { photos: number; videos: number } {
