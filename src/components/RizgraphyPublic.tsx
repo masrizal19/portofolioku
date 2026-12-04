@@ -46,16 +46,82 @@ function readMetaContent(attr: 'name' | 'property', key: string): string {
   return document.querySelector<HTMLMetaElement>(`meta[${attr}="${key}"]`)?.content || '';
 }
 
-function RizMediaImg({ value, alt = '' }: { value?: string; alt?: string }) {
+function RizMediaImg({
+  value,
+  alt = '',
+  loading = 'lazy',
+}: {
+  value?: string;
+  alt?: string;
+  loading?: 'lazy' | 'eager';
+}) {
   const src = resolveMediaUrl(value);
   if (!src) return null;
-  return <img src={src} alt={alt} loading="lazy" referrerPolicy="no-referrer" />;
+  return (
+    <img
+      src={src}
+      alt={alt}
+      loading={loading}
+      decoding="async"
+      referrerPolicy="no-referrer"
+    />
+  );
 }
 
-function RizLightboxVideo({ value }: { value: string }) {
+function RizLightboxImg({
+  media,
+  thumb,
+  alt = '',
+}: {
+  media?: string;
+  thumb?: string;
+  alt?: string;
+}) {
+  const fullSrc = resolveMediaUrl(media);
+  const thumbSrc = resolveMediaUrl(thumb);
+  const hasPlaceholder = Boolean(thumbSrc && thumbSrc !== fullSrc);
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+  const fullReady = Boolean(fullSrc && loadedSrc === fullSrc);
+
+  useEffect(() => {
+    setLoadedSrc(null);
+  }, [fullSrc]);
+
+  if (!fullSrc && !thumbSrc) return null;
+
+  return (
+    <div className="lb-stage">
+      {hasPlaceholder && !fullReady && (
+        <img
+          src={thumbSrc}
+          alt=""
+          aria-hidden="true"
+          className="lb-thumb"
+          loading="eager"
+          decoding="async"
+          referrerPolicy="no-referrer"
+        />
+      )}
+      {fullSrc && (
+        <img
+          src={fullSrc}
+          alt={alt}
+          loading="eager"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          className={`lb-full${hasPlaceholder ? (fullReady ? ' ready' : ' pending') : ' ready'}`}
+          onLoad={() => setLoadedSrc(fullSrc)}
+        />
+      )}
+    </div>
+  );
+}
+
+function RizLightboxVideo({ value, poster }: { value: string; poster?: string }) {
   const src = resolveMediaUrl(value);
+  const posterSrc = resolveMediaUrl(poster);
   if (!src) return null;
-  return <video src={src} controls playsInline autoPlay />;
+  return <video src={src} poster={posterSrc || undefined} controls playsInline autoPlay />;
 }
 
 export default function RizgraphyPublic({ folderSlug = '', onNavigate }: RizgraphyPublicProps) {
@@ -775,7 +841,7 @@ export default function RizgraphyPublic({ folderSlug = '', onNavigate }: Rizgrap
       <section className="riz-hero" id="home" aria-label="RIZGRAPHY">
         <div className="pl" />
         <div className="hi" ref={hiRef}>
-          {heroCover ? <RizMediaImg value={heroCover} alt="RIZGRAPHY" /> : <div className="ph" />}
+          {heroCover ? <RizMediaImg value={heroCover} alt="RIZGRAPHY" loading="eager" /> : <div className="ph" />}
         </div>
         <h1 className="t" ref={tiRef} aria-label="RIZGRAPHY">
           <span aria-hidden="true">
@@ -1151,9 +1217,16 @@ export default function RizgraphyPublic({ folderSlug = '', onNavigate }: Rizgrap
             </button>
             <div>
               {activeLightboxItem.type === 'video' ? (
-                <RizLightboxVideo value={activeLightboxItem.media} />
+                <RizLightboxVideo
+                  value={activeLightboxItem.media}
+                  poster={activeLightboxItem.thumb}
+                />
               ) : (
-                <RizMediaImg value={activeLightboxItem.media} alt={activeLightboxItem.cap || ''} />
+                <RizLightboxImg
+                  media={activeLightboxItem.media}
+                  thumb={activeLightboxItem.thumb}
+                  alt={activeLightboxItem.cap || ''}
+                />
               )}
             </div>
             <div className="cp">

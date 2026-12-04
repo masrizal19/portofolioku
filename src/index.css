@@ -1419,6 +1419,33 @@ svg { display: block; }
 .riz-pub .lb { position: fixed; inset: 0; z-index: 70; background: rgba(11,11,11,.96); display: grid; place-items: center; animation: rizFade .5s both; }
 .riz-pub .lb[hidden] { display: none; }
 .riz-pub .lb img, .riz-pub .lb video { max-width: 90vw; max-height: 76svh; object-fit: contain; animation: rizFade .7s var(--e2) both; }
+.riz-pub .lb .lb-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  max-width: 90vw;
+  max-height: 76svh;
+}
+.riz-pub .lb .lb-stage img {
+  grid-area: 1 / 1;
+  max-width: 90vw;
+  max-height: 76svh;
+  object-fit: contain;
+  animation: none;
+}
+.riz-pub .lb .lb-stage .lb-thumb {
+  filter: blur(8px);
+  opacity: .72;
+  transform: scale(1.01);
+  transition: opacity .35s var(--e2);
+}
+.riz-pub .lb .lb-stage .lb-full {
+  position: relative;
+  z-index: 1;
+  transition: opacity .38s var(--e2);
+}
+.riz-pub .lb .lb-stage .lb-full.pending { opacity: 0; }
+.riz-pub .lb .lb-stage .lb-full.ready { opacity: 1; }
 .riz-pub .lb > button { position: absolute; color: var(--cr); text-transform: uppercase; font-size: 12px; padding: 1em; }
 .riz-pub .lb .lb-bar {
   position: absolute;

@@ -74,16 +74,33 @@ const VIS_LABELS: Record<RizFolder['vis'], string> = {
   private: 'Privat',
 };
 
-function RizAdminThumb({ value, fallback }: { value?: string; fallback: React.ReactNode }) {
+function RizAdminThumb({
+  value,
+  fallback,
+  eager = false,
+}: {
+  value?: string;
+  fallback: React.ReactNode;
+  eager?: boolean;
+}) {
   const src = resolveMediaUrl(value);
   if (!src) return <>{fallback}</>;
-  return <img src={src} alt="" referrerPolicy="no-referrer" />;
+  return (
+    <img
+      src={src}
+      alt=""
+      loading={eager ? 'eager' : 'lazy'}
+      decoding="async"
+      referrerPolicy="no-referrer"
+    />
+  );
 }
 
-function RizAdminPreviewVideo({ value }: { value: string }) {
+function RizAdminPreviewVideo({ value, poster }: { value: string; poster?: string }) {
   const src = resolveMediaUrl(value);
+  const posterSrc = resolveMediaUrl(poster);
   if (!src) return null;
-  return <video src={src} controls playsInline />;
+  return <video src={src} poster={posterSrc || undefined} controls playsInline />;
 }
 
 function formatSize(bytes?: number): string {
@@ -2569,9 +2586,16 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
               <>
                 <div className="pv">
                   {modalItemResult.item.type === 'video' ? (
-                    <RizAdminPreviewVideo value={modalItemResult.item.media} />
+                    <RizAdminPreviewVideo
+                      value={modalItemResult.item.media}
+                      poster={modalItemResult.item.thumb}
+                    />
                   ) : (
-                    <RizAdminThumb value={modalItemResult.item.media} fallback={null} />
+                    <RizAdminThumb
+                      value={modalItemResult.item.media}
+                      fallback={null}
+                      eager
+                    />
                   )}
                 </div>
                 <label className="f">
