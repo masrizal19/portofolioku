@@ -5,6 +5,8 @@ export interface RizItem {
   type: 'image' | 'video';
   media: string;
   thumb: string;
+  width?: number;
+  height?: number;
   name: string;
   cap: string;
   size: number;
@@ -208,11 +210,17 @@ export function normalizeRizData(raw: any): RizData {
               ? it.at
               : Number(it?.at) || (it?.created_at ? Date.parse(String(it.created_at)) || Date.now() : Date.now());
 
+          const parsedWidth = Number(it?.width ?? it?.w ?? 0);
+          const parsedHeight = Number(it?.height ?? it?.h ?? 0);
+
           return {
             id: String(it?.id ?? `it-${idx}-${iIdx}`),
             type: isVid ? 'video' : 'image',
             media: resolveMediaUrl(mediaRaw),
             thumb: resolveMediaUrl(thumbRaw),
+            ...(Number.isFinite(parsedWidth) && parsedWidth > 0 && Number.isFinite(parsedHeight) && parsedHeight > 0
+              ? { width: parsedWidth, height: parsedHeight }
+              : {}),
             name: String(it?.name ?? it?.original_name ?? 'Media'),
             cap: String(it?.cap ?? it?.caption ?? ''),
             size: Number(it?.size ?? 0),

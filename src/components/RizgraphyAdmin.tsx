@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MAX_UPLOAD_SIZE, api, resolveMediaUrl } from '../services/api';
 import {
   DEFAULT_COVER_TRANSFORM,
@@ -101,7 +101,7 @@ function RizAdminThumb({
     setLoaded(false);
   }, [primarySrc, secondarySrc]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (imgRef.current?.complete && imgRef.current.naturalWidth > 0) {
       setLoaded(true);
     }
@@ -565,11 +565,16 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
           });
         } else {
           const serverItem = resPayload?.item ?? resPayload;
+          const savedWidth = Number(serverItem?.width ?? serverItem?.w ?? 0);
+          const savedHeight = Number(serverItem?.height ?? serverItem?.h ?? 0);
           const savedItem: RizItem = {
             id: String(serverItem?.id ?? itemId),
             type: serverItem?.type === 'video' || isVideo ? 'video' : 'image',
             media: resolveMediaUrl(serverItem?.media ?? serverItem?.media_url ?? mediaRef),
             thumb: resolveMediaUrl(serverItem?.thumb ?? serverItem?.thumb_url ?? thumbRef),
+            ...(Number.isFinite(savedWidth) && savedWidth > 0 && Number.isFinite(savedHeight) && savedHeight > 0
+              ? { width: savedWidth, height: savedHeight }
+              : {}),
             name: String(serverItem?.name ?? file.name),
             cap: String(serverItem?.cap ?? ''),
             size: Number(serverItem?.size ?? file.size),
@@ -1302,6 +1307,11 @@ export default function RizgraphyAdmin({ onNavigate }: RizgraphyAdminProps) {
         <a
           className="im"
           href={`#file-${it.id}`}
+          style={
+            it.width && it.height
+              ? { aspectRatio: `${it.width}/${it.height}` }
+              : undefined
+          }
           onClick={(e) => {
             e.preventDefault();
             openFileModal(it.id);

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api, resolveMediaUrl } from '../services/api';
 import {
   EMPTY_RIZ_DATA,
@@ -73,7 +73,7 @@ function RizMediaImg({
     setLoaded(false);
   }, [primarySrc, secondarySrc]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (imgRef.current?.complete && imgRef.current.naturalWidth > 0) {
       setLoaded(true);
     }
@@ -1137,7 +1137,14 @@ export default function RizgraphyPublic({ folderSlug = '', onNavigate }: Rizgrap
                         onTouchEnd={clearLongPress}
                         onTouchCancel={clearLongPress}
                       >
-                        <div className="mw">
+                        <div
+                          className={`mw${it.width && it.height ? ' has-ratio' : ''}`}
+                          style={
+                            it.width && it.height
+                              ? { aspectRatio: `${it.width}/${it.height}` }
+                              : undefined
+                          }
+                        >
                           <RizMediaImg
                             value={it.type === 'video' ? it.thumb : it.thumb || it.media}
                             fallbackValue={it.type === 'image' ? it.media : ''}
