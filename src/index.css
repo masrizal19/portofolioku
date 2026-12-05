@@ -1457,15 +1457,14 @@ svg { display: block; }
   animation: none;
 }
 .riz-pub .lb .lb-stage .lb-thumb {
-  filter: blur(8px);
-  opacity: .72;
-  transform: scale(1.01);
-  transition: opacity .35s var(--e2);
+  filter: none;
+  opacity: 1;
+  transform: none;
 }
 .riz-pub .lb .lb-stage .lb-full {
   position: relative;
   z-index: 1;
-  transition: opacity .38s var(--e2);
+  transition: opacity .18s ease-out;
 }
 .riz-pub .lb .lb-stage .lb-full.pending { opacity: 0; }
 .riz-pub .lb .lb-stage .lb-full.ready { opacity: 1; }

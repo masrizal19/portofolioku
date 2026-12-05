@@ -119,9 +119,14 @@ function RizLightboxImg({
   const hasPlaceholder = Boolean(thumbSrc && thumbSrc !== fullSrc);
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const fullReady = Boolean(fullSrc && loadedSrc === fullSrc);
+  const fullImgRef = useRef<HTMLImageElement>(null);
 
-  useEffect(() => {
-    setLoadedSrc(null);
+  useLayoutEffect(() => {
+    if (fullSrc && fullImgRef.current?.complete && fullImgRef.current.naturalWidth > 0) {
+      setLoadedSrc(fullSrc);
+    } else {
+      setLoadedSrc(null);
+    }
   }, [fullSrc]);
 
   if (!fullSrc && !thumbSrc) return null;
@@ -141,10 +146,13 @@ function RizLightboxImg({
       )}
       {fullSrc && (
         <img
+          key={fullSrc}
+          ref={fullImgRef}
           src={fullSrc}
           alt={alt}
           loading="eager"
           decoding="async"
+          fetchPriority="high"
           referrerPolicy="no-referrer"
           className={`lb-full${hasPlaceholder ? (fullReady ? ' ready' : ' pending') : ' ready'}`}
           onLoad={() => setLoadedSrc(fullSrc)}
@@ -666,6 +674,36 @@ export default function RizgraphyPublic({ folderSlug = '', onNavigate }: Rizgrap
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightboxIdx, detailFolder]);
+
+  // Preload adjacent full-resolution images (1 before & 1 after) while Lightbox is open
+  useEffect(() => {
+    if (lightboxIdx === null || !detailFolder) return;
+    const items = detailFolder.items;
+    const total = items.length;
+    if (total <= 1) return;
+
+    const indices = new Set<number>([
+      (lightboxIdx + 1) % total,
+      (lightboxIdx - 1 + total) % total,
+    ]);
+
+    const preloadedImgs: HTMLImageElement[] = [];
+    indices.forEach((idx) => {
+      const target = items[idx];
+      if (!target || target.type !== 'image') return;
+      const src = resolveMediaUrl(target.media);
+      if (!src) return;
+      const img = new Image();
+      img.referrerPolicy = 'no-referrer';
+      img.decoding = 'async';
+      img.src = src;
+      preloadedImgs.push(img);
+    });
+
+    return () => {
+      preloadedImgs.length = 0;
+    };
   }, [lightboxIdx, detailFolder]);
 
   // Custom dot cursor
